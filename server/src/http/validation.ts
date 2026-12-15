@@ -39,7 +39,7 @@ export const chatMessageSchema = z.object({
 export const chatRequestSchema = z.object({
   conversationId: idSchema.nullable().optional(),
   provider: providerIdSchema.default("demo"),
-  model: z.string().trim().min(1).max(120).default("rayan-demo-1"),
+  model: z.string().trim().min(1).max(120).default("rayanai-demo-1"),
   messages: z.array(chatMessageSchema).min(1).max(200),
   temperature: z.number().min(0).max(1).default(0.7),
   maxTokens: z.number().int().min(64).max(32_000).default(4096),

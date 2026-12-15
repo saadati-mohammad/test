@@ -128,7 +128,7 @@ export class ConversationService {
     const { rows } = await this.db.query<ConversationRow>(
       `INSERT INTO conversations (id, user_id, workspace_id, title, provider, model)
        VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-      [id, userId, workspaceId, input.title ?? "گفت‌وگوی جدید", input.provider ?? "demo", input.model ?? "rayan-demo-1"],
+      [id, userId, workspaceId, input.title ?? "گفت‌وگوی جدید", input.provider ?? "demo", input.model ?? "rayanai-demo-1"],
     );
     return serializeConversation(rows[0]!);
   }

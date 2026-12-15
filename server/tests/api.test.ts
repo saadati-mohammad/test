@@ -36,13 +36,13 @@ describe("auth", () => {
     const res = await request(ctx.app).post("/api/auth/login").send({ email: USER_EMAIL, password: DEMO_PASSWORD });
     expect(res.status).toBe(200);
     expect(res.body.user.email).toBe(USER_EMAIL);
-    expect(String(res.headers["set-cookie"])).toContain("rayan_session=");
+    expect(String(res.headers["set-cookie"])).toContain("rayanai_session=");
     expect(String(res.headers["set-cookie"])).toContain("HttpOnly");
   });
 
   it("rejects wrong password with same message as unknown email", async () => {
     const wrong = await request(ctx.app).post("/api/auth/login").send({ email: USER_EMAIL, password: "wrong-password" });
-    const unknown = await request(ctx.app).post("/api/auth/login").send({ email: "ghost@rayan.local", password: "whatever-123" });
+    const unknown = await request(ctx.app).post("/api/auth/login").send({ email: "ghost@rayanai.local", password: "whatever-123" });
     expect(wrong.status).toBe(401);
     expect(unknown.status).toBe(401);
     expect(wrong.body.error.message).toBe(unknown.body.error.message);
@@ -56,7 +56,7 @@ describe("auth", () => {
 
   it("registers a new user, creates personal workspace, and returns /me", async () => {
     const res = await request(ctx.app).post("/api/auth/register").send({
-      email: "newbie@rayan.local",
+      email: "newbie@rayanai.local",
       name: "کاربر تازه",
       password: "Sup3r-Secret-Pass!",
     });
@@ -67,11 +67,11 @@ describe("auth", () => {
 
     const me = await request(ctx.app).get("/api/auth/me").set("Authorization", bearer(session));
     expect(me.status).toBe(200);
-    expect(me.body.user.email).toBe("newbie@rayan.local");
+    expect(me.body.user.email).toBe("newbie@rayanai.local");
     expect(me.body.user.workspace.role).toBe("owner");
 
     const dup = await request(ctx.app).post("/api/auth/register").send({
-      email: "newbie@rayan.local",
+      email: "newbie@rayanai.local",
       name: "تکراری",
       password: "Sup3r-Secret-Pass!",
     });
@@ -93,7 +93,7 @@ describe("auth", () => {
 
   it("patches profile and changes password", async () => {
     const reg = await request(ctx.app).post("/api/auth/register").send({
-      email: "profile@rayan.local",
+      email: "profile@rayanai.local",
       name: "پروفایل",
       password: "Old-Password-123!",
     });
@@ -114,7 +114,7 @@ describe("auth", () => {
       .send({ currentPassword: "Old-Password-123!", newPassword: "New-Password-456!" });
     expect(okChange.status).toBe(200);
 
-    const relog = await request(ctx.app).post("/api/auth/login").send({ email: "profile@rayan.local", password: "New-Password-456!" });
+    const relog = await request(ctx.app).post("/api/auth/login").send({ email: "profile@rayanai.local", password: "New-Password-456!" });
     expect(relog.status).toBe(200);
   });
 });
@@ -139,7 +139,7 @@ describe("chat streaming", () => {
     const res = await request(ctx.app)
       .post("/api/chat")
       .set("Cookie", member.cookie)
-      .send({ provider: "demo", model: "rayan-demo-1", messages: [{ role: "user", content: "سلام رایان! خودت را معرفی کن" }] });
+      .send({ provider: "demo", model: "rayanai-demo-1", messages: [{ role: "user", content: "سلام رایان‌ای‌آی! خودت را معرفی کن" }] });
 
     expect(res.status).toBe(200);
     expect(String(res.headers["content-type"])).toContain("text/event-stream");
@@ -243,13 +243,13 @@ describe("workspace & billing", () => {
 
   beforeAll(async () => {
     const reg = await request(ctx.app).post("/api/auth/register").send({
-      email: "owner@rayan.local",
+      email: "owner@rayanai.local",
       name: "مالک تیم",
       password: "Team-Password-123!",
     });
     owner = sessionFromLogin(reg);
     const reg2 = await request(ctx.app).post("/api/auth/register").send({
-      email: "mate@rayan.local",
+      email: "mate@rayanai.local",
       name: "هم‌تیمی",
       password: "Team-Password-123!",
     });
@@ -266,14 +266,14 @@ describe("workspace & billing", () => {
   });
 
   it("renames workspace and records audit", async () => {
-    const res = await request(ctx.app).patch("/api/workspace").set("Cookie", owner.cookie).send({ name: "تیم رایان" });
+    const res = await request(ctx.app).patch("/api/workspace").set("Cookie", owner.cookie).send({ name: "تیم رایان‌ای‌آی" });
     expect(res.status).toBe(200);
     const ws = await request(ctx.app).get("/api/workspace").set("Cookie", owner.cookie);
-    expect(ws.body.workspace.name).toBe("تیم رایان");
+    expect(ws.body.workspace.name).toBe("تیم رایان‌ای‌آی");
   });
 
   it("adds and removes members; non-admin cannot manage", async () => {
-    const add = await request(ctx.app).post("/api/workspace/members").set("Cookie", owner.cookie).send({ email: "mate@rayan.local", role: "member" });
+    const add = await request(ctx.app).post("/api/workspace/members").set("Cookie", owner.cookie).send({ email: "mate@rayanai.local", role: "member" });
     expect([200, 201]).toContain(add.status);
 
     // کاربر جدید عضو دو فضای کاری است: فضای شخصی + فضای تیم
@@ -292,12 +292,12 @@ describe("workspace & billing", () => {
     expect(mateWorkspace.body.members.length).toBe(2);
 
     // عضو عادی نمی‌تواند عضو اضافه کند
-    const mateAsks = await request(ctx.app).post("/api/workspace/members").set("Cookie", teammate.cookie).send({ email: "ghost@rayan.local" });
+    const mateAsks = await request(ctx.app).post("/api/workspace/members").set("Cookie", teammate.cookie).send({ email: "ghost@rayanai.local" });
     expect(mateAsks.status).toBe(403);
 
     // و نمی‌تواند وارد فضای کاری‌ای شود که عضو آن نیست
     const ws = await request(ctx.app).get("/api/workspace").set("Cookie", owner.cookie);
-    const mateId = ws.body.members.find((m: { email: string }) => m.email === "mate@rayan.local").userId as string;
+    const mateId = ws.body.members.find((m: { email: string }) => m.email === "mate@rayanai.local").userId as string;
     const outsider = await request(ctx.app).post("/api/workspace/switch").set("Cookie", teammate.cookie).send({ workspaceId: "00000000-0000-4000-8000-000000000000" });
     expect(outsider.status).toBe(403);
 
@@ -316,7 +316,7 @@ describe("workspace & billing", () => {
   it("upgrades plan and updates quota; only owner can change plan", async () => {
     // عضو عادی نمی‌تواند پلن فضای کاری تیم را تغییر دهد
     const reg = await request(ctx.app).post("/api/auth/register").send({
-      email: "member-plan@rayan.local",
+      email: "member-plan@rayanai.local",
       name: "عضو عادی",
       password: "Member-Password-123!",
     });
@@ -324,7 +324,7 @@ describe("workspace & billing", () => {
     const add = await request(ctx.app)
       .post("/api/workspace/members")
       .set("Cookie", owner.cookie)
-      .send({ email: "member-plan@rayan.local", role: "member" });
+      .send({ email: "member-plan@rayanai.local", role: "member" });
     expect(add.status).toBe(201);
     await request(ctx.app).post("/api/workspace/switch").set("Cookie", memberSession.cookie).send({ workspaceId: ownerWorkspaceId });
     const denied = await request(ctx.app).post("/api/workspace/plan").set("Cookie", memberSession.cookie).send({ plan: "pro" });
@@ -358,7 +358,7 @@ describe("workspace & billing", () => {
 describe("usage quota enforcement", () => {
   it("returns 402/429 when workspace quota is exhausted for paid providers", async () => {
     const reg = await request(ctx.app).post("/api/auth/register").send({
-      email: "quota@rayan.local",
+      email: "quota@rayanai.local",
       name: "کاربر سهمیه",
       password: "Quota-Password-123!",
     });

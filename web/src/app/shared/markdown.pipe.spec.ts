@@ -27,7 +27,7 @@ describe("MarkdownPipe", () => {
   });
 
   it("adds target=_blank and rel=noopener to links", () => {
-    const html = pipe.transform("[رایان](https://example.com)");
+    const html = pipe.transform("[رایان‌ای‌آی](https://example.com)");
     expect(html).toContain('target="_blank"');
     expect(html).toContain('rel="noopener noreferrer"');
   });

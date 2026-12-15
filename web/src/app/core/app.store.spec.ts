@@ -6,7 +6,7 @@ import { ApiService } from "./api.service";
 const apiStub = {
   get: vi.fn(async (path: string) => {
     if (path.startsWith("/api/models")) {
-      return { providers: [{ id: "demo", name: "دمو", nameFa: "رایان دمو", serverConfigured: true }], plans: [{ id: "free", nameFa: "رایگان", tokenQuota: 100_000, priceMonthlyTomans: 0, features: [] }] };
+      return { providers: [{ id: "demo", name: "دمو", nameFa: "رایان‌ای‌آی دمو", serverConfigured: true }], plans: [{ id: "free", nameFa: "رایگان", tokenQuota: 100_000, priceMonthlyTomans: 0, features: [] }] };
     }
     if (path.startsWith("/api/conversations")) return { items: [], total: 0 };
     return {};
@@ -36,7 +36,7 @@ describe("AppStore", () => {
   it("persists chat settings in localStorage", () => {
     const store = TestBed.inject(AppStore);
     store.updateSettings({ temperature: 0.2, thinking: true, provider: "openai", model: "gpt-4o" });
-    const raw = localStorage.getItem("rayan.chat.settings.v1");
+    const raw = localStorage.getItem("rayanai.chat.settings.v1");
     expect(raw).toBeTruthy();
     const saved = JSON.parse(raw!) as { temperature: number; thinking: boolean; provider: string };
     expect(saved.temperature).toBe(0.2);
@@ -50,7 +50,7 @@ describe("AppStore", () => {
       id: "c1",
       title: "اولین گفتگو",
       provider: "demo",
-      model: "rayan-demo-1",
+      model: "rayanai-demo-1",
       pinned: false,
       archived: false,
       messageCount: 0,
@@ -71,7 +71,7 @@ describe("AppStore", () => {
       id: "c2",
       title: "دوم",
       provider: "demo",
-      model: "rayan-demo-1",
+      model: "rayanai-demo-1",
       pinned: false,
       archived: false,
       messageCount: 0,
