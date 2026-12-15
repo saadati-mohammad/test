@@ -4,7 +4,7 @@
 
 - **فرانت‌اند:** Angular 22 (standalone، zoneless، Signal-first، بدون React) + Vitest
 - **بک‌اند:** Express 5 + TypeScript (ESM) + PostgreSQL (یا PGlite تعبیه‌شده) + jose (JWT) + Zod + Pino
-- **استقرار:** Vercel (SPA روی CDN + API به‌صورت یک Vercel Function) یا هر سرور Node.js با یک دستور
+- **استقرار:** Vercel (SPA روی CDN + API به‌صورت یک Vercel Function)، هر سرور Node.js، یا **خودمیزبان با Docker Compose** (سرویس واحد + دیتابیس داخلی PGlite + پروفایل اختیاری Ollama/PostgreSQL) — مناسب شرایط قطع اینترنت و شبکه‌ی داخلی
 
 ---
 
@@ -26,6 +26,8 @@
 - **متریک مصرف:** ثبت هر درخواست (توکن ورودی/خروجی، تأخیر، خطا) و گزارش مصرف به تفکیک سرویس‌دهنده
 - **پلن‌ها و ارتقا:** صفحه‌ی قیمت‌گذاری، تغییر پلن توسط مالک فضای کاری، فرم درخواست فروش سازمانی
 - **پنل مدیریت:** KPIها، نمودار مصرف ۱۴ روزه، سهم سرویس‌دهنده‌ها، مدیریت کاربران (نقش/پلن/وضعیت)، لاگ حسابرسی
+- **پنل «کنترل رایوانا» (`/admin/control`):** همه‌ی لایه‌های سایت بدون دیپلوی مجدد — پرامپت سیستم، فیلتر محتوای ورودی/خروجی (واژه‌های ممنوع + قواعد regex جایگزینی/مسدودسازی، با نرمال‌سازی فارسی ی/ک و نیم‌فاصله)، مدل پیش‌فرض و نام نمایشی، قطع کامل سرویس‌دهنده‌های بیرونی، پین‌کردن پارامترهای تولید (دما/حداکثر توکن)، بستن ثبت‌نام، حالت تعمیر (۵۰۳ برای کاربران عادی، دسترسی کامل برای مدیر) و اعلان سراسری
+- **مدل رایوانا روی سرور خودت:** سرویس‌دهنده‌ی `local` سازگار با OpenAI (Ollama / vLLM / llama.cpp / LM Studio) با نام مدل `rayvana-1` — بدون نیاز به اینترنت بیرونی
 
 ### امنیت و عملیات
 - Helmet، محدودیت نرخ (کلی ۲۴۰/دقیقه، چت ۴۰/دقیقه، ورود ۳۰/۱۰دقیقه)، محدودیت حجم بدنه (۶MB)
@@ -79,6 +81,8 @@ SEED_DEMO_USER=true npm start
 | `SESSION_TTL_HOURS` | مدت اعتبار نشست (۲۴ ساعت) |
 | `SEED_DEMO_USER` / `SEED_DEMO_PASSWORD` | ساخت حساب‌های دمو |
 | `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GOOGLE_API_KEY` / `OPENROUTER_API_KEY` | کلیدهای سرویس‌دهنده‌ها روی سرور (هیچ‌کدام لازم نیست؛ بدون کلید «رایوانا دمو» کار می‌کند) |
+| `LOCAL_AI_URL` / `LOCAL_AI_KEY` / `LOCAL_AI_MODELS` | مدل محلی سازگار با OpenAI روی سرور خودت (Ollama/vLLM)؛ پیش‌فرض مدل `rayvana-1` |
+| `COOKIE_SECURE` | `true`/`false` — برای استقرار HTTP داخل شبکه `false` بگذار |
 | `CORS_ORIGINS` | مبدأهای مجاز (فقط توسعه، پیش‌فرض `http://localhost:4200`) |
 | `LOG_LEVEL` | سطح لاگ Pino |
 
@@ -136,11 +140,57 @@ APIهای عمومی لندینگ (بدون احراز هویت): `GET /api/publ
 
 ---
 
+## 🏠 استقرار خودمیزبان (بدون اینترنت بیرونی / شبکه‌ی داخلی)
+
+رایوانا طوری ساخته شده که نسخه‌ی کاملش روی سرور خودت (لپ‌تاپ، سرور محلی، VPS داخل کشور) با **یک دستور** بالا بیاید و هیچ وابستگی به سرویس‌های بیرونی نداشته باشد: Angular + Express + دیتابیس PGlite همه در یک سرویس Docker.
+
+```bash
+cp .env.selfhost.example .env
+# JWT_SECRET را پر کن:  openssl rand -base64 48
+# برای اولین راه‌اندازی: SEED_DEMO_USER=true و یک SEED_DEMO_PASSWORD بگذار
+./scripts/selfhost-deploy.sh          # → http://آی‌پی-سرور:8080
+```
+
+| حالت | دستور | چه چیزی بالا می‌آید |
+|---|---|---|
+| ساده | `./scripts/selfhost-deploy.sh` | سایت + API + دیتابیس PGlite داخلی (بدون هیچ سرویس بیرونی) |
+| + مدل محلی | `./scripts/selfhost-deploy.sh local-ai` | همان + کانتینر Ollama روی همان سرور؛ `LOCAL_AI_URL=http://ollama:11434/v1` |
+| + Postgres پایدار | `./scripts/selfhost-deploy.sh pro` | همان + PostgreSQL ۱۷؛ `DATABASE_URL=postgresql://rayvana:rayvana@postgres:5432/rayvana` |
+
+**ساخت مدل «رایوانا» روی Ollama:** فایل `docker/Modelfile` آماده است (پایه‌ی پیش‌فرض `qwen2.5:1.5b` — هر مدلی که روی سرور داری را بگذار):
+
+```bash
+docker compose --profile local-ai up -d
+docker compose exec ollama ollama pull qwen2.5:1.5b
+docker compose exec -T ollama ollama create rayvana-1 -f - < docker/Modelfile
+```
+
+بعد در پنل **«کنترل رایوانا»** (`/admin/control`) سرویس‌دهنده‌ی «رایوانا محلی» را انتخاب کن. از آن لحظه حتی با قطع کامل اینترنت بیرونی، چت و مدل روی سرور خودت کار می‌کند.
+
+**کنترل کامل بدون دیپلوی:** پرامپت، فیلترها، مسدودسازی سرویس‌دهنده‌های بیرونی، بستن ثبت‌نام، حالت تعمیر و اعلان سراسری همه در `/admin/control` است و بلافاصله اعمال می‌شود. خروجی هر تغییر در لاگ حسابرسی (`audit_logs`) ثبت می‌شود.
+
+**پشتیبان‌گیری:** `./scripts/selfhost-backup.sh` (برای PGlite آرشیو `/data/pg` و برای Postgres خروجی `pg_dump`).
+
+**نکات شبکه‌ی داخلی:** `COOKIE_SECURE=false` (پیش‌فرض در `.env.selfhost.example`) تا ورود روی HTTP بدون TLS هم کار کند؛ SSL را می‌توانی جلوی nginx/Caddy بگذاری و آن موقع `COOKIE_SECURE=true` کنی.
+
+### متغیرهای جدید مرتبط
+
+| متغیر | توضیح |
+|---|---|
+| `LOCAL_AI_URL` | آدرس مدل محلی سازگار با OpenAI (مثلاً `http://ollama:11434/v1`) |
+| `LOCAL_AI_KEY` | کلید اختیاری مدل محلی |
+| `LOCAL_AI_MODELS` | فهرست مدل‌های محلی با کاما (پیش‌فرض `rayvana-1`) |
+| `COOKIE_SECURE` | `true`/`false`؛ پیش‌فرض در پروداکشن `true` — برای HTTP داخلی `false` |
+
+---
+
 ## 🧱 معماری
 
 ```
 .
 ├── shared/catalog.ts          # کاتالوگ مشترک سرویس‌دهنده‌ها، مدل‌ها، پلن‌ها (سرور و وب)
+├── Dockerfile / docker-compose.yml / docker/Modelfile   # استقرار خودمیزبان + مدل محلی
+├── scripts/selfhost-*.sh      # استقرار و پشتیبان‌گیری خودمیزبان
 ├── server/                    # API (Express 5 + TS ESM)
 │   ├── migrations/            # 0001_init.sql, 0002_workspaces.sql, 0003_session_workspace.sql
 │   ├── src/
@@ -178,8 +228,9 @@ APIهای عمومی لندینگ (بدون احراز هویت): `GET /api/publ
 | `GET /api/usage` | خلاصه‌ی مصرف ماه، به تفکیک سرویس‌دهنده و آخرین درخواست‌ها |
 | `GET/PATCH /api/workspace` · `GET /list` · `POST /switch` · `POST /members` · `DELETE /members/:userId` · `POST /plan` · `POST /contact-sales` | فضای کاری، اعضا، سوییچ، پلن |
 | `GET /api/admin/overview` · `GET /users` · `PATCH /users/:id` · `GET /audit` | پنل مدیریت (نقش `admin`) |
+| `GET/PATCH /api/admin/settings` · `POST /api/admin/settings/reset` | پنل «کنترل رایوانا»: پرامپت، فیلترها، مدل، دسترسی (نقش `admin`) |
 | `GET /api/health` · `/health` | بررسی سلامت |
-| `GET /api/public/plans` · `/capabilities` · `POST /contact-sales` | داده‌های عمومی صفحه‌ی لندینگ (بدون ورود) |
+| `GET /api/public/plans` · `/capabilities` · `/ui` · `POST /contact-sales` | داده‌های عمومی صفحه‌ی لندینگ و تنظیمات UI (بدون ورود) |
 
 بدنه‌ی چت: `{ provider, model, messages:[{role, content, attachments?}], conversationId?, temperature?, maxTokens?, thinking? }`
 رخداد `meta` شناسه‌ی گفت‌وگو و پیام کاربر را می‌دهد؛ `done` شامل `stopReason, inputTokens, outputTokens` است.
@@ -193,6 +244,8 @@ APIهای عمومی لندینگ (بدون احراز هویت): `GET /api/publ
 | `npm run dev` | سرور (۴۰۰۰) + وب (۴۲۰۰) با hot reload |
 | `npm run build` | بیلد وب (Angular) و سرور (tsc) |
 | `npm start` | اجرای پروداکشن سرور (API + SPA) |
+| `./scripts/selfhost-deploy.sh [simple\|local-ai\|pro]` | استقرار خودمیزبان با Docker Compose |
+| `./scripts/selfhost-backup.sh` | پشتیبان‌گیری دیتابیس (PGlite یا Postgres) |
 | `npm run typecheck` | بررسی تایپ در هر دو workspace |
 | `npm test` | تست‌های سرور (Vitest + supertest) و وب (Angular unit-test / Vitest) |
 | `npm run lint` | ESLint در سرور و وب |
@@ -203,8 +256,8 @@ APIهای عمومی لندینگ (بدون احراز هویت): `GET /api/publ
 
 ## 🧪 تست‌ها
 
-- **سرور — ۲۹ تست یکپارچه** (`server/tests/api.test.ts` + `server/tests/public.test.ts`): سلامت، ثبت‌نام/ورود/خروج، اعتبارسنجی، کاتالوگ مدل، استریم SSE کامل + ذخیره‌سازی + متریک مصرف، محدودیت دسترسی گفت‌وگوها، فضای کاری و اعضا و سوییچ، پلن‌بندی و سهمیه، پنل مدیریت و لاگ حسابرسی.
-- **وب — ۲۳ تست** (`web/src/**/*.spec.ts`): پایپ مارک‌داون (رندر، بلوک کد، XSS، لینک‌ها)، خطای API، استور (کاتالوگ، تنظیمات پایدار، گفت‌وگوها)، رندر صفحه‌ی ورود و اعتبارسنجی فرم، تشخیص دامنه‌ی لندینگ/چت (`site.spec.ts`) و رندر و فرم صفحه‌ی لندینگ (`landing-page.component.spec.ts`).
+- **سرور — ۴۳ تست یکپارچه** (`server/tests/api.test.ts` + `public.test.ts` + `settings.test.ts`): سلامت، ثبت‌نام/ورود/خروج، اعتبارسنجی، کاتالوگ مدل، استریم SSE کامل + ذخیره‌سازی + متریک مصرف، محدودیت دسترسی گفت‌وگوها، فضای کاری و اعضا و سوییچ، پلن‌بندی و سهمیه، پنل مدیریت و لاگ حسابرسی، **پنل کنترل (تنظیمات زمان‌اجرا)، فیلتر ورودی/خروجی با نرمال‌سازی فارسی، قطع سرویس‌دهنده‌های بیرونی، بستن ثبت‌نام، حالت تعمیر و اعلان سراسری**.
+- **وب — ۲۷ تست** (`web/src/**/*.spec.ts`): پایپ مارک‌داون (رندر، بلوک کد، XSS، لینک‌ها)، خطای API، استور (کاتالوگ، تنظیمات پایدار، گفت‌وگوها)، رندر صفحه‌ی ورود و اعتبارسنجی فرم، تشخیص دامنه‌ی لندینگ/چت (`site.spec.ts`)، رندر و فرم صفحه‌ی لندینگ (`landing-page.component.spec.ts`) و **پنل «کنترل رایوانا» (`admin-settings-page.component.spec.ts`)**.
 
 ---
 

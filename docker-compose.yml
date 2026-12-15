@@ -1,0 +1,98 @@
+# ─────────────────────────────────────────────────────────────
+#  رایوانا (Rayvana) — استقرار خودمیزبان با Docker Compose
+#
+#  حالت ۱ — فقط سایت با دیتابیس داخلی (بدون هیچ وابستگی بیرونی):
+#      docker compose up -d --build
+#      → http://<آی‌پی-سرور>:8080
+#
+#  حالت ۲ — سایت + مدل رایوانا روی سرور خودت (Ollama محلی):
+#      docker compose --profile local-ai up -d --build
+#      سپس مدل را داخل کانتینر دریافت/بساز:
+#      docker compose exec ollama ollama pull qwen2.5:1.5b
+#      (برای مدل خودت: Modelfile بساز و `ollama create rayvana-1 -f Modelfile`)
+#      در .env مقدار LOCAL_AI_URL=http://ollama:11434/v1 بگذار و در پنل «کنترل رایوانا»
+#      سرویس‌دهنده را روی «رایوانا محلی» بگذار.
+#
+#  حالت ۳ — سایت + PostgreSQL پایدار (پروفایل pro):
+#      docker compose --profile pro up -d --build
+#      در .env مقدار DATABASE_URL=postgresql://rayvana:rayvana@postgres:5432/rayvana بگذار.
+#
+#  متغیرها را در فایل .env کنار همین فایل بگذار (نمونه: .env.selfhost.example).
+# ─────────────────────────────────────────────────────────────
+
+services:
+  rayvana:
+    build: .
+    container_name: rayvana
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      NODE_ENV: production
+      PORT: "8080"
+      WEB_DIST: /app/web/dist/browser
+      PGLITE_DIR: /data/pg
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET را در .env تنظیم کن — خروجی: openssl rand -base64 48}
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-72}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      SEED_DEMO_USER: ${SEED_DEMO_USER:-false}
+      SEED_DEMO_PASSWORD: ${SEED_DEMO_PASSWORD:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: ${DATABASE_URL:-}
+      # کلیدهای بیرونی اختیاری — اگر نمی‌خواهی، خالی بگذار یا از پنل کنترل غیرفعال کن
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      # مدل محلی روی سرور خودت (با پروفایل local-ai مقدار http://ollama:11434/v1)
+      LOCAL_AI_URL: ${LOCAL_AI_URL:-}
+      LOCAL_AI_KEY: ${LOCAL_AI_KEY:-}
+      LOCAL_AI_MODELS: ${LOCAL_AI_MODELS:-rayvana-1}
+    volumes:
+      - rayvana-data:/data
+    networks:
+      - rayvana-net
+
+  # ----- مدل محلی (پروفایل local-ai) -----
+  ollama:
+    image: ollama/ollama:latest
+    container_name: rayvana-ollama
+    profiles: ["local-ai"]
+    restart: unless-stopped
+    volumes:
+      - ollama-models:/root/.ollama
+    networks:
+      - rayvana-net
+    # برای کارت گرافیک NVIDIA، بخش deploy زیر را از حالت کامنت خارج کن
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+  # ----- دیتابیس پایدار (پروفایل pro) -----
+  postgres:
+    image: postgres:17-alpine
+    container_name: rayvana-postgres
+    profiles: ["pro"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-rayvana}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rayvana}
+      POSTGRES_DB: ${POSTGRES_DB:-rayvana}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - rayvana-net
+
+volumes:
+  rayvana-data:
+  ollama-models:
+  postgres-data:
+
+networks:
+  rayvana-net:
+    driver: bridge
