@@ -28,7 +28,7 @@ export const attachmentSchema = z.object({
   isImage: z.boolean().optional(),
 });
 
-export const providerIdSchema = z.enum(["demo", "local", "anthropic", "openai", "google", "openrouter"]);
+export const providerIdSchema = z.enum(["demo", "anthropic", "openai", "google", "openrouter"]);
 
 export const chatMessageSchema = z.object({
   role: z.enum(["user", "assistant"]),

@@ -3,8 +3,6 @@ import { parseOrThrow, modelsRequestSchema } from "../http/validation.js";
 import { requireAuth } from "../http/context.js";
 import { PROVIDER_CATALOG, PROVIDER_ORDER, PLANS } from "../../../shared/catalog.js";
 import type { AppConfig } from "../config.js";
-import { isExternalProvider, loadRuntimeSettings } from "../services/runtime-settings.js";
-import type { DbClient } from "../db/index.js";
 
 interface ModelInfo {
   id: string;
@@ -59,49 +57,27 @@ async function liveModels(provider: string, key: string): Promise<ModelInfo[]> {
   }
 }
 
-function keyForProvider(id: string, config: AppConfig): string {
-  switch (id) {
-    case "anthropic":
-      return config.providerKeys.anthropic;
-    case "openai":
-      return config.providerKeys.openai;
-    case "google":
-      return config.providerKeys.google;
-    case "openrouter":
-      return config.providerKeys.openrouter;
-    case "local":
-      return config.localAiKey;
-    default:
-      return "";
-  }
-}
-
-export function createModelsRouter(config: AppConfig, db?: DbClient): Router {
+export function createModelsRouter(config: AppConfig): Router {
   const router = Router();
 
   /** فهرست سرویس‌دهنده‌ها + وضعیت پیکربندی سرور */
-  router.get("/", async (req, res) => {
+  router.get("/", (req, res) => {
     requireAuth(req);
-    const runtime = db ? await loadRuntimeSettings(db) : null;
-    const providers = PROVIDER_ORDER.filter((id) => {
-      if (!runtime?.generation.disableExternalProviders) return true;
-      return !isExternalProvider(id);
-    }).map((id) => {
+    const providers = PROVIDER_ORDER.map((id) => {
       const p = PROVIDER_CATALOG[id];
-      const configured =
-        id === "demo" ? true : id === "local" ? Boolean(config.localAiUrl) : Boolean(keyForProvider(id, config));
-      return {
-        ...p,
-        models: id === "local" && config.localAiModels.length > 0 ? config.localAiModels : p.models,
-        serverConfigured: configured,
-      };
+      const key =
+        id === "anthropic"
+          ? config.providerKeys.anthropic
+          : id === "openai"
+            ? config.providerKeys.openai
+            : id === "google"
+              ? config.providerKeys.google
+              : id === "openrouter"
+                ? config.providerKeys.openrouter
+                : "";
+      return { ...p, serverConfigured: id === "demo" ? true : Boolean(key) };
     });
-    res.json({
-      providers,
-      plans: PLANS,
-      modelLabel: runtime?.model.label ?? "رایوانا",
-      registrationOpen: runtime?.access.registrationOpen ?? true,
-    });
+    res.json({ providers, plans: PLANS });
   });
 
   /** لیست زنده‌ی مدل‌ها برای یک سرویس‌دهنده (با کلید سرور) */
@@ -109,13 +85,16 @@ export function createModelsRouter(config: AppConfig, db?: DbClient): Router {
     requireAuth(req);
     const body = parseOrThrow(modelsRequestSchema, req.body ?? {});
     const p = PROVIDER_CATALOG[body.provider];
-    const key = keyForProvider(body.provider, config);
-    if (body.provider === "local") {
-      const models =
-        config.localAiModels.length > 0 ? config.localAiModels : p.models;
-      res.json({ models: models.map((id) => ({ id })), source: "catalog" });
-      return;
-    }
+    const key =
+      body.provider === "anthropic"
+        ? config.providerKeys.anthropic
+        : body.provider === "openai"
+          ? config.providerKeys.openai
+          : body.provider === "google"
+            ? config.providerKeys.google
+            : body.provider === "openrouter"
+              ? config.providerKeys.openrouter
+              : "";
     if (!p.requiresKey || !key) {
       res.json({ models: p.models.map((id) => ({ id })), source: "catalog" });
       return;

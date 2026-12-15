@@ -55,13 +55,9 @@ import { landingHref } from "../core/site";
             پلن‌ها و قیمت
           </a>
           @if (auth.isAdmin()) {
-            <a routerLink="/admin" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" class="nav-link" (click)="closeOnMobile()">
+            <a routerLink="/admin" routerLinkActive="active" class="nav-link" (click)="closeOnMobile()">
               <app-icon name="shield" [size]="16" />
               مدیریت سیستم
-            </a>
-            <a routerLink="/admin/control" routerLinkActive="active" class="nav-link" (click)="closeOnMobile()">
-              <app-icon name="settings" [size]="16" />
-              کنترل رایوانا
             </a>
           }
           <a [href]="landingUrl" class="nav-link nav-external" target="_blank" rel="noopener">
@@ -182,12 +178,6 @@ import { landingHref } from "../core/site";
           </div>
         </header>
 
-        @if (store.ui()?.announcement?.enabled && store.ui()?.announcement?.text) {
-          <div class="announce-banner" role="status">
-            <app-icon name="zap" [size]="15" />
-            <span>{{ store.ui()?.announcement?.text }}</span>
-          </div>
-        }
         @if (store.runtime()?.ephemeralStorage) {
           <div class="env-banner" role="status">
             <app-icon name="alert" [size]="15" />
@@ -672,18 +662,6 @@ import { landingHref } from "../core/site";
       background: var(--green-500);
       box-shadow: 0 0 0 3px rgb(22 163 74 / 0.15);
     }
-    .announce-banner {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 8px 14px;
-      background: var(--clay-50);
-      border-bottom: 1px solid var(--clay-200);
-      color: var(--clay-800);
-      font-size: 12.5px;
-      font-weight: 600;
-    }
-
     .env-banner {
       display: flex;
       align-items: center;
@@ -759,7 +737,6 @@ export class ShellComponent {
 
   constructor() {
     void this.store.loadRuntime();
-    void this.store.loadUi();
     void this.store.loadCatalog();
     void this.store.loadConversations();
   }
@@ -794,7 +771,6 @@ export class ShellComponent {
     const url = this.router.url;
     if (url.startsWith("/workspace")) return "فضای کاری و مصرف";
     if (url.startsWith("/pricing")) return "پلن‌ها و قیمت‌گذاری";
-    if (url.startsWith("/admin/control")) return "کنترل رایوانا";
     if (url.startsWith("/admin")) return "مدیریت سیستم";
     return this.store.activeConversation()?.title ?? "گفت‌وگوی جدید";
   }

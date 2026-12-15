@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from "@angular/core";
 import { ApiService } from "./api.service";
 import { AuthService } from "./auth.service";
-import type { Conversation, ProviderInfo, PlanInfo, PublicUiSettings, RuntimeInfo } from "./models";
+import type { Conversation, ProviderInfo, PlanInfo, RuntimeInfo } from "./models";
 
 export interface ChatSettings {
   provider: string;
@@ -47,8 +47,6 @@ export class AppStore {
   readonly sidebarOpen = signal(false);
   /** اطلاعات محیط اجرا (حالت دمو / ذخیره‌سازی موقت) از /api/health */
   readonly runtime = signal<RuntimeInfo | null>(null);
-  /** تنظیمات عمومی UI از /api/public/ui (اعلان سراسری، برچسب مدل و …) */
-  readonly ui = signal<PublicUiSettings | null>(null);
 
   readonly activeConversation = computed(
     () => this.conversations().find((c) => c.id === this.activeId()) ?? null,
@@ -96,15 +94,6 @@ export class AppStore {
     try {
       const res = await this.api.get<RuntimeInfo>("/api/health");
       this.runtime.set(res);
-    } catch {
-      /* optional */
-    }
-  }
-
-  async loadUi(): Promise<void> {
-    try {
-      const res = await this.api.get<PublicUiSettings>("/api/public/ui");
-      this.ui.set(res);
     } catch {
       /* optional */
     }

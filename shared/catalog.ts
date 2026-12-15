@@ -1,6 +1,6 @@
 /** کاتالوگ مشترک سرویس‌دهنده‌ها — هم سرور و هم کلاینت از این استفاده می‌کنند */
 
-export type ProviderId = "demo" | "local" | "anthropic" | "openai" | "google" | "openrouter";
+export type ProviderId = "demo" | "anthropic" | "openai" | "google" | "openrouter";
 
 export interface ProviderInfo {
   id: ProviderId;
@@ -25,16 +25,6 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
     supportsVision: false,
     models: ["rayvana-demo-1"],
     docsUrl: "",
-  },
-  local: {
-    id: "local",
-    name: "Rayvana Local (Ollama)",
-    nameFa: "رایوانا محلی (مدل روی سرور خودت)",
-    description: "مدل رایوانا که روی سرور خودت اجرا می‌شود (Ollama / vLLM سازگار با OpenAI) — بدون اینترنت بیرونی.",
-    requiresKey: false,
-    supportsVision: false,
-    models: ["rayvana-1"],
-    docsUrl: "https://ollama.com",
   },
   anthropic: {
     id: "anthropic",
@@ -84,7 +74,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
   },
 };
 
-export const PROVIDER_ORDER: ProviderId[] = ["demo", "local", "anthropic", "openai", "google", "openrouter"];
+export const PROVIDER_ORDER: ProviderId[] = ["demo", "anthropic", "openai", "google", "openrouter"];
 
 export const DEFAULT_SYSTEM_PROMPT = `تو «رایوانا» هستی؛ یک دستیار هوشمند، دقیق، صمیمی و فارسی‌زبان که الهام‌گرفته از سبک گفت‌وگوی Claude است.
 

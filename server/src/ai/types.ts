@@ -22,8 +22,6 @@ export interface ProviderRequest {
   maxTokens: number;
   thinking?: boolean;
   messages: ChatTurn[];
-  /** آدرس سرویس محلی سازگار با OpenAI (فقط برای provider = local) */
-  localBaseUrl?: string;
 }
 
 export interface ParsedEvent {
@@ -42,7 +40,7 @@ export type StreamEvent =
   | { type: "done"; stopReason?: string; inputTokens?: number; outputTokens?: number }
   | { type: "meta"; conversationId: string | null; userMessageId: string };
 
-export type ProviderId = "demo" | "local" | "anthropic" | "openai" | "google" | "openrouter";
+export type ProviderId = "demo" | "anthropic" | "openai" | "google" | "openrouter";
 
 export class ProviderError extends Error {
   status: number;

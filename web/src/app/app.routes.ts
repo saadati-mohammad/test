@@ -112,12 +112,6 @@ export const routes: Routes = [
         canActivate: [adminGuard],
         loadComponent: () => import("./pages/admin-page.component").then((m) => m.AdminPageComponent),
       },
-      {
-        path: "admin/control",
-        title: "کنترل رایوانا",
-        canActivate: [adminGuard],
-        loadComponent: () => import("./pages/admin-settings-page.component").then((m) => m.AdminSettingsPageComponent),
-      },
     ],
   },
   {

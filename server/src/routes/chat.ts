@@ -10,9 +10,7 @@ import { recordUsage } from "../services/usage.js";
 import { chunkText, generateDemoReply } from "../ai/demo-engine.js";
 import { streamProvider, withTokenAccounting } from "../ai/providers.js";
 import type { ChatTurn, ProviderId, StreamEvent } from "../ai/types.js";
-import { PROVIDER_CATALOG } from "../../../shared/catalog.js";
-import { applyFilter } from "../services/content-filter.js";
-import { effectiveSystemPrompt, isExternalProvider, loadRuntimeSettings } from "../services/runtime-settings.js";
+import { DEFAULT_SYSTEM_PROMPT, PROVIDER_CATALOG } from "../../../shared/catalog.js";
 
 export interface ChatDeps {
   db: DbClient;
@@ -34,8 +32,6 @@ function keyFor(provider: ProviderId, config: AppConfig): string {
       return config.providerKeys.google;
     case "openrouter":
       return config.providerKeys.openrouter;
-    case "local":
-      return config.localAiKey;
     default:
       return "";
   }
@@ -58,13 +54,6 @@ export function createChatRouter({ db, config, logger }: ChatDeps): Router {
 
     if (!info) throw badRequest("سرویس‌دهنده نامعتبر است");
 
-    // تنظیمات زمان‌اجرا (لایه‌ی کنترلی مالک سایت: پرامپت، فیلترها، مسدودسازی سرویس‌دهنده‌ها)
-    const runtime = await loadRuntimeSettings(db);
-
-    if (runtime.generation.disableExternalProviders && isExternalProvider(provider)) {
-      throw badRequest("سرویس‌دهنده‌های بیرونی در این سایت غیرفعال شده‌اند؛ از مدل داخلی یا محلی استفاده کن.");
-    }
-
     // بررسی سهمیه‌ی مصرف فضای کاری
     const remaining = user.monthlyTokenQuota - user.tokensUsed;
     if (remaining <= 0 && provider !== "demo") {
@@ -72,14 +61,9 @@ export function createChatRouter({ db, config, logger }: ChatDeps): Router {
     }
 
     const apiKey = keyFor(provider, config);
-    if (provider !== "demo" && provider !== "local" && !apiKey) {
+    if (provider !== "demo" && !apiKey) {
       throw badRequest(
         `کلید ${info.nameFa} روی سرور تنظیم نشده است. مدیر سیستم باید ${provider.toUpperCase()}_API_KEY را ثبت کند.`,
-      );
-    }
-    if (provider === "local" && !config.localAiUrl) {
-      throw badRequest(
-        "آدرس مدل محلی روی سرور تنظیم نشده است. مدیر سیستم باید LOCAL_AI_URL را ثبت کند (مثلاً http://127.0.0.1:11434/v1).",
       );
     }
 
@@ -101,16 +85,9 @@ export function createChatRouter({ db, config, logger }: ChatDeps): Router {
     const last = body.messages[body.messages.length - 1];
     if (!last || last.role !== "user") throw badRequest("آخرین پیام باید از طرف کاربر باشد");
 
-    // فیلتر ورودی (قابل تنظیم از پنل کنترل): واژه‌های ممنوع و regex
-    const inputFilter = applyFilter(last.content, runtime.filters.input);
-    if (inputFilter.blocked) {
-      logger.info({ conversationId, reason: inputFilter.reason }, "chat input blocked by content filter");
-      throw badRequest(runtime.filters.input.blockMessage || "این پیام با قوانین محتوایی این سایت مغایرت دارد.");
-    }
-
     const userMsg = await conversations.appendMessage(conversationId, {
       role: "user",
-      content: inputFilter.text,
+      content: last.content,
       attachments: last.attachments,
     });
 
@@ -118,18 +95,12 @@ export function createChatRouter({ db, config, logger }: ChatDeps): Router {
       await conversations.touchTitleIfDefault(user.id, conversationId, deriveTitle(last.content || "پیوست"));
     }
 
-    const history: ChatTurn[] = body.messages.map((m, i) => ({
+    const history: ChatTurn[] = body.messages.map((m) => ({
       role: m.role,
-      // آخرین پیام کاربر با نسخه‌ی فیلترشده جایگزین می‌شود تا مدل هم همان را ببیند
-      content: i === body.messages.length - 1 ? inputFilter.text : m.content,
+      content: m.content,
       attachments: m.attachments,
     }));
-    const systemPrompt = effectiveSystemPrompt(runtime);
-
-    // پارامترهای تولید: اگر مالک سایت مقدار اجباری گذاشته باشد، همان اعمال می‌شود
-    const temperature = runtime.generation.temperature ?? body.temperature;
-    const maxTokens = runtime.generation.maxTokens ?? body.maxTokens;
-    const thinking = runtime.generation.thinking ?? body.thinking;
+    const systemPrompt = DEFAULT_SYSTEM_PROMPT;
 
     // هدرهای SSE
     res.status(200);
@@ -149,23 +120,8 @@ export function createChatRouter({ db, config, logger }: ChatDeps): Router {
     let stopReason: string | undefined;
     let streamError: string | undefined;
 
-    /** فیلتر خروجی روی هر تکه‌ی استریم (جایگزینی regex؛ در صورت بلاک، متن با پیام جایگزین می‌شود) */
-    const filterChunk = (text: string): string => {
-      if (!runtime.filters.output.enabled) return text;
-      const out = applyFilter(text, runtime.filters.output);
-      if (out.blocked) return runtime.filters.output.blockMessage || "";
-      return out.text;
-    };
-
     const send = (ev: StreamEvent) => {
-      if (res.writableEnded) return;
-      if (ev.type === "text") {
-        const filtered = filterChunk(ev.text);
-        if (!filtered) return;
-        res.write(sse({ ...ev, text: filtered }));
-        return;
-      }
-      res.write(sse(ev));
+      if (!res.writableEnded) res.write(sse(ev));
     };
 
     try {
@@ -174,12 +130,10 @@ export function createChatRouter({ db, config, logger }: ChatDeps): Router {
 
       if (provider === "demo") {
         const reply = generateDemoReply(history, systemPrompt);
-        assistantText = "";
+        assistantText = reply.text;
         for (const chunk of chunkText(reply.text, 2)) {
           if (controller.signal.aborted) break;
-          const filtered = filterChunk(chunk);
-          assistantText += filtered;
-          if (filtered) send({ type: "text", text: filtered });
+          send({ type: "text", text: chunk });
           await new Promise((r) => setTimeout(r, 12));
         }
         inputTokens = estimateInputTokens(history, systemPrompt);
@@ -192,16 +146,15 @@ export function createChatRouter({ db, config, logger }: ChatDeps): Router {
             model: body.model,
             apiKey,
             systemPrompt,
-            temperature,
-            maxTokens,
-            thinking,
+            temperature: body.temperature,
+            maxTokens: body.maxTokens,
+            thinking: body.thinking,
             messages: history,
-            localBaseUrl: config.localAiUrl || undefined,
           },
           controller.signal,
         );
         for await (const ev of withTokenAccounting(inner, history, systemPrompt)) {
-          if (ev.type === "text") assistantText += filterChunk(ev.text);
+          if (ev.type === "text") assistantText += ev.text;
           if (ev.type === "done") {
             inputTokens = ev.inputTokens ?? estimateInputTokens(history, systemPrompt);
             outputTokens = ev.outputTokens ?? Math.ceil(assistantText.length / 4);

@@ -21,10 +21,8 @@ import { createModelsRouter } from "./routes/models.js";
 import { createUsageRouter } from "./routes/usage.js";
 import { createWorkspaceRouter } from "./routes/workspace.js";
 import { createAdminRouter } from "./routes/admin.js";
-import { createAdminSettingsRouter } from "./routes/admin-settings.js";
 import { createHealthRouter } from "./routes/health.js";
 import { createPublicRouter } from "./routes/public.js";
-import { loadRuntimeSettings } from "./services/runtime-settings.js";
 
 export interface AppDeps {
   db: DbClient;
@@ -128,42 +126,16 @@ export function createApp({ db, config, logger }: AppDeps): express.Express {
   app.use("/api/public/contact-sales", leadLimiter);
   app.use("/api/public", createPublicRouter(db, logger));
 
-  // حالت تعمیر: اگر مالک سایت از پنل «کنترل رایوانا» فعالش کرده باشد، همه‌ی درخواست‌های API
-  // (به‌جز سلامت و تنظیمات عمومی) با 503 پاسخ می‌گیرند.
-  app.use(async (req, res, next) => {
-    const p = req.path;
-    if (p.startsWith("/api/health") || p === "/health" || p === "/api/public/ui") return next();
-    try {
-      const runtime = await loadRuntimeSettings(db);
-      if (runtime.access.maintenance.enabled) {
-        const isAdmin = req.ctx?.user?.role === "admin";
-        if (!isAdmin) {
-          res.status(503).json({
-            error: {
-              code: "maintenance",
-              message: runtime.access.maintenance.message || "سایت موقتاً در حال به‌روزرسانی است.",
-            },
-          });
-          return;
-        }
-      }
-    } catch {
-      /* اگر خواندن تنظیمات ممکن نبود، سرویس را متوقف نکن */
-    }
-    next();
-  });
-
   // API
   const api = express.Router();
   api.use(apiLimiter);
   api.use("/auth", authLimiter, createAuthRouter({ db, auth, config }));
   api.use("/chat", chatLimiter, createChatRouter({ db, config, logger }));
   api.use("/conversations", createConversationsRouter(db));
-  api.use("/models", createModelsRouter(config, db));
+  api.use("/models", createModelsRouter(config));
   api.use("/usage", createUsageRouter(db));
   api.use("/workspace", createWorkspaceRouter(db, logger));
   api.use("/admin", createAdminRouter(db));
-  api.use("/admin/settings", createAdminSettingsRouter(db));
   app.use("/api", api);
 
   // سرو فایل‌های استاتیک Angular (در پروداکشن یا هر زمان که بیلد وب موجود باشد)

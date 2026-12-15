@@ -48,7 +48,6 @@ const FALLBACK_PLANS: PlanInfo[] = [
 
 const FALLBACK_PROVIDERS: Capability[] = [
   { id: "demo", name: "Rayvana Demo", nameFa: "رایوانا (نسخه نمایشی)", description: "مدل نمایشی داخلی — بدون کلید API", models: ["rayvana-demo-1"] },
-  { id: "local", name: "Rayvana Local", nameFa: "رایوانا محلی", description: "مدل رایوانا روی سرور خودت — بدون اینترنت بیرونی", models: ["rayvana-1"] },
   { id: "anthropic", name: "Anthropic Claude", nameFa: "Anthropic (کلاد)", description: "مدل‌های Claude", models: ["claude-sonnet-4-5"] },
   { id: "openai", name: "OpenAI", nameFa: "OpenAI (GPT)", description: "مدل‌های GPT", models: ["gpt-4.1"] },
   { id: "google", name: "Google Gemini", nameFa: "Google Gemini", description: "مدل‌های Gemini", models: ["gemini-2.5-pro"] },
@@ -85,13 +84,6 @@ const FAQS = [
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="landing bg-paper" dir="rtl">
-      @if (announcement(); as ann) {
-        <div class="announce" role="status">
-          <app-icon name="zap" [size]="14" />
-          <span>{{ ann.text }}</span>
-        </div>
-      }
-
       <!-- ناوبری -->
       <header class="nav">
         <div class="nav-inner">
@@ -448,17 +440,6 @@ const FAQS = [
     }
     main {
       flex: 1;
-    }
-    .announce {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      padding: 9px 16px;
-      background: var(--clay-500);
-      color: #fff;
-      font-size: 13px;
-      font-weight: 700;
     }
     .hero {
       max-width: 1120px;
@@ -1029,8 +1010,6 @@ export class LandingPageComponent implements OnInit {
   protected readonly leadSent = signal(false);
   protected readonly leadLoading = signal(false);
   protected readonly leadError = signal("");
-  /** اعلان سراسری که مالک سایت از پنل کنترل تنظیم می‌کند */
-  protected readonly announcement = signal<{ enabled: boolean; text: string } | null>(null);
   protected lead = { name: "", email: "", company: "", phone: "", message: "" };
 
   /** لینک‌های بین‌دامنه‌ای: چت روی دامنه‌ی مستقل خودش سرو می‌شود */
@@ -1053,16 +1032,6 @@ export class LandingPageComponent implements OnInit {
   ngOnInit(): void {
     void this.loadPlans();
     void this.loadCapabilities();
-    void this.loadUi();
-  }
-
-  private async loadUi(): Promise<void> {
-    try {
-      const res = await this.api.get<{ announcement?: { enabled: boolean; text: string } }>("/api/public/ui");
-      if (res.announcement?.enabled && res.announcement.text) this.announcement.set(res.announcement);
-    } catch {
-      /* اعلان اختیاری است */
-    }
   }
 
   private async loadPlans(): Promise<void> {

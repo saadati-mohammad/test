@@ -30,13 +30,9 @@ export async function createTestContext(): Promise<TestContext> {
     jwtSecret: "test-secret-test-secret-test-secret-test-secret",
     sessionTtlSec: 3600,
     providerKeys: { anthropic: "", openai: "", google: "", openrouter: "" },
-    localAiUrl: "",
-    localAiKey: "",
-    localAiModels: ["rayvana-1"],
     seedDemoUser: true,
     corsOrigins: ["http://localhost:4200"],
     logLevel: "silent",
-    cookieSecure: false,
   };
   const logger = createLogger(config);
   const db = await openDatabase(config, logger);
