@@ -91,11 +91,12 @@ SEED_DEMO_USER=true npm start
 | دامنه | وضعیت |
 | --- | --- |
 | `https://rayanai-chat.vercel.app` | ✅ دامنه‌ی اصلی پروژه (روی Vercel) |
-| `https://rayanchat.vercel.app` | ✅ (نام قدیمی، فعال) |
-| `https://myrayan.vercel.app` | ✅ (نام قدیمی، فعال) |
-| `https://rayanai.vercel.app` | ❌ روی پروژه/حساب دیگری از Vercel رزرو شده (خطای ۴۰۹) — باید در داشبورد Vercel آزاد یا از حساب مالک منتقل شود |
+| `https://rayanchat.vercel.app` | ↩️ ریدایرکت ۳۰۷ به `rayanai-chat.vercel.app` |
+| `https://myrayan.vercel.app` | ↩️ ریدایرکت ۳۰۸ به `rayanai-chat.vercel.app` |
+| `https://raya-red.vercel.app` | ↩️ ریدایرکت ۳۰۸ به `rayanai-chat.vercel.app` |
+| `https://rayanai.vercel.app` | ❌ در اختیار پروژه‌ی دیگری از یک حساب Vercel دیگر است (مخزن `sharif9896/rayan.ai`) — خطای ۴۰۹؛ برای گرفتنش باید از مالک آن حساب درخواست انتقال بدهی |
 
-پروژه‌ی Vercel با نام **`rayanai`** (`prj_xBnrvfIrN7dt9dahEUdtlpZBDQdC`) ثبت شده است.
+پروژه‌ی Vercel با نام **`rayanai`** (`prj_xBnrvfIrN7dt9dahEUdtlpZBDQdC`) ثبت شده است. اگر دامنه‌ی واقعی (مثل `rayanai.ir` یا `rayanai.com`) داری، در تنظیمات دامنه‌های همین پروژه اضافه‌اش کن و `rayanai-chat.vercel.app` را به آن ریدایرکت بده.
 
 پروژه برای Vercel آماده است: `vercel.json` فرانت‌اند Angular را می‌سازد و از CDN سرو می‌کند، و API را به‌صورت یک Vercel Function در `api/index.js` اجرا می‌کند (همان اپ Express).
 
