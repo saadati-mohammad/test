@@ -28,7 +28,7 @@ const guestGuard = () => {
 export const routes: Routes = [
   {
     path: "login",
-    title: "ورود به رایان",
+    title: "ورود به رایان‌ای‌آی",
     canActivate: [guestGuard],
     loadComponent: () => import("./pages/auth-page.component").then((m) => m.AuthPageComponent),
   },
@@ -39,22 +39,22 @@ export const routes: Routes = [
     children: [
       {
         path: "",
-        title: "گفت‌وگو — رایان",
+        title: "گفت‌وگو — رایان‌ای‌آی",
         loadComponent: () => import("./pages/chat-page.component").then((m) => m.ChatPageComponent),
       },
       {
         path: "workspace",
-        title: "فضای کاری و مصرف — رایان",
+        title: "فضای کاری و مصرف — رایان‌ای‌آی",
         loadComponent: () => import("./pages/workspace-page.component").then((m) => m.WorkspacePageComponent),
       },
       {
         path: "pricing",
-        title: "پلن‌ها و قیمت‌گذاری — رایان",
+        title: "پلن‌ها و قیمت‌گذاری — رایان‌ای‌آی",
         loadComponent: () => import("./pages/pricing-page.component").then((m) => m.PricingPageComponent),
       },
       {
         path: "admin",
-        title: "مدیریت — رایان",
+        title: "مدیریت — رایان‌ای‌آی",
         canActivate: [adminGuard],
         loadComponent: () => import("./pages/admin-page.component").then((m) => m.AdminPageComponent),
       },

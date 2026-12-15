@@ -67,7 +67,7 @@ export function loadConfig(): AppConfig {
     port: Number(env("PORT", isProd ? "8080" : "4000")),
     webDist: resolve(process.cwd(), env("WEB_DIST", isProd ? "../web/dist/browser" : "../web/dist/browser")),
     // روی Vercel (بدون DATABASE_URL) فقط /tmp قابل نوشتن است
-    pgliteDir: resolve(process.cwd(), env("PGLITE_DIR", process.env["VERCEL"] ? "/tmp/rayan-pg" : ".data/pg")),
+    pgliteDir: resolve(process.cwd(), env("PGLITE_DIR", process.env["VERCEL"] ? "/tmp/rayanai-pg" : ".data/pg")),
     databaseUrl: env("DATABASE_URL") || null,
     jwtSecret: ensureSecret("JWT_SECRET", !isProd),
     sessionTtlSec: Number(env("SESSION_TTL_HOURS", "24")) * 3600,
@@ -78,7 +78,7 @@ export function loadConfig(): AppConfig {
       openrouter: env("OPENROUTER_API_KEY"),
     },
     seedDemoUser: env("SEED_DEMO_USER", isProd ? "false" : "true") === "true",
-    ephemeralStorage: !env("DATABASE_URL") && Boolean(process.env["VERCEL"]) && env("PGLITE_DIR", "/tmp/rayan-pg").startsWith("/tmp"),
+    ephemeralStorage: !env("DATABASE_URL") && Boolean(process.env["VERCEL"]) && env("PGLITE_DIR", "/tmp/rayanai-pg").startsWith("/tmp"),
     corsOrigins: env("CORS_ORIGINS", "http://localhost:4200")
       .split(",")
       .map((s) => s.trim())

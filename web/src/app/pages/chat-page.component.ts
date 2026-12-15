@@ -33,7 +33,7 @@ interface PendingAttachment extends Attachment {
         @if (chat.isEmpty() && !chat.loadingConversation()) {
           <section class="empty-state fade-up">
             <div class="empty-logo"><app-icon name="sparkles" [size]="30" /></div>
-            <h1>سلام! من <span class="accent">رایان</span> هستم</h1>
+            <h1>سلام! من <span class="accent">رایان‌ای‌آی</span> هستم</h1>
             <p>دستیار هوشمند فارسی‌زبان — بپرس، بنویس، کد بزن و ایده بساز.</p>
 
             @if (isDemoProvider()) {
@@ -276,7 +276,7 @@ interface PendingAttachment extends Attachment {
           </div>
 
           <p class="disclaimer">
-            رایان ممکن است اشتباه کند — پاسخ‌های مهم را بررسی کن.
+            رایان‌ای‌آی ممکن است اشتباه کند — پاسخ‌های مهم را بررسی کن.
             @if (!activeProviderConfigured() && !isDemoProvider()) {
               — این سرویس‌دهنده روی سرور پیکربندی نشده است.
             }
@@ -298,7 +298,7 @@ interface PendingAttachment extends Attachment {
         <div class="drawer-body">
           <div class="field">
             <label class="label" for="sys">دستور سیستم</label>
-            <textarea id="sys" class="textarea" rows="6" [ngModel]="settings().systemPrompt" (ngModelChange)="store.updateSettings({ systemPrompt: $event })" placeholder="پیش‌فرض رایان استفاده می‌شود"></textarea>
+            <textarea id="sys" class="textarea" rows="6" [ngModel]="settings().systemPrompt" (ngModelChange)="store.updateSettings({ systemPrompt: $event })" placeholder="پیش‌فرض رایان‌ای‌آی استفاده می‌شود"></textarea>
             <small class="hint">شخصیت و قواعد پاسخ‌دهی را اینجا تعیین کن.</small>
           </div>
 
@@ -1122,7 +1122,7 @@ export class ChatPageComponent implements AfterViewChecked {
 
   protected readonly settings = this.store.settings;
   protected readonly canSend = computed(() => !this.chat.busy() && (this.input().trim().length > 0 || this.pending().length > 0));
-  protected readonly providerLabel = computed(() => this.store.currentProvider()?.nameFa ?? "رایان");
+  protected readonly providerLabel = computed(() => this.store.currentProvider()?.nameFa ?? "رایان‌ای‌آی");
   protected readonly isDemoProvider = computed(() => this.store.settings().provider === "demo");
   protected readonly activeProviderConfigured = computed(() => {
     const p = this.store.currentProvider();

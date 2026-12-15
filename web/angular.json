@@ -7,7 +7,7 @@
   },
   "newProjectRoot": "projects",
   "projects": {
-    "rayan-web": {
+    "rayanai-web": {
       "projectType": "application",
       "schematics": {},
       "root": "",
@@ -61,10 +61,10 @@
           },
           "configurations": {
             "production": {
-              "buildTarget": "rayan-web:build:production"
+              "buildTarget": "rayanai-web:build:production"
             },
             "development": {
-              "buildTarget": "rayan-web:build:development"
+              "buildTarget": "rayanai-web:build:development"
             }
           },
           "defaultConfiguration": "development"

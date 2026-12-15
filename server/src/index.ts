@@ -7,7 +7,7 @@ import { createApp } from "./app.js";
 async function main() {
   const config = loadConfig();
   const logger = createLogger(config);
-  logger.info({ env: config.env, port: config.port }, "starting Rayan server");
+  logger.info({ env: config.env, port: config.port }, "starting RayanAI server");
 
   const db = await openDatabase(config, logger);
   await runMigrations(db, logger);
@@ -15,9 +15,9 @@ async function main() {
 
   const app = createApp({ db, config, logger });
   const server = app.listen(config.port, "0.0.0.0", () => {
-    logger.info({ port: config.port }, `Rayan API listening on http://0.0.0.0:${config.port}`);
+    logger.info({ port: config.port }, `RayanAI API listening on http://0.0.0.0:${config.port}`);
     if (!config.isProd) {
-      logger.info("demo accounts: admin@rayan.local / demo@rayan.local — password: rayan-demo-1234");
+      logger.info("demo accounts: admin@rayanai.local / demo@rayanai.local — password: rayanai-demo-1234");
     }
   });
 

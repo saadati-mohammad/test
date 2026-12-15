@@ -13,7 +13,7 @@ describe("AuthPageComponent", () => {
     const fixture = TestBed.createComponent(AuthPageComponent);
     fixture.detectChanges();
     const text = (fixture.nativeElement as HTMLElement).textContent ?? "";
-    expect(text).toContain("رایان");
+    expect(text).toContain("رایان‌ای‌آی");
     expect(text).toContain("ورود");
     expect(text).toContain("ثبت‌نام");
     const inputs = (fixture.nativeElement as HTMLElement).querySelectorAll("input");

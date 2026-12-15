@@ -24,7 +24,7 @@ import type { Conversation } from "../core/models";
           <a class="brand" routerLink="/">
             <span class="brand-logo"><app-icon name="sparkles" [size]="18" /></span>
             <span class="brand-text">
-              <strong>رایان</strong>
+              <strong>رایان‌ای‌آی</strong>
               <small>دستیار هوشمند فارسی</small>
             </span>
           </a>

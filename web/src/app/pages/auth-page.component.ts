@@ -17,7 +17,7 @@ import { IconComponent } from "../shared/icon.component";
         <div class="auth-brand">
           <div class="auth-logo"><app-icon name="sparkles" [size]="24" /></div>
           <div>
-            <h1>رایان</h1>
+            <h1>رایان‌ای‌آی</h1>
             <p>دستیار هوشمند فارسی‌زبان برای تیم‌ها و کسب‌وکارها</p>
           </div>
         </div>
@@ -98,7 +98,7 @@ import { IconComponent } from "../shared/icon.component";
         @if (demoMode()) {
           <div class="auth-demo">
             <app-icon name="info" [size]="14" />
-            <span>حساب دمو: <code class="ltr">demo@rayan.local</code> / <code class="ltr">rayan-demo-1234</code></span>
+            <span>حساب دمو: <code class="ltr">demo@rayanai.local</code> / <code class="ltr">rayanai-demo-1234</code></span>
           </div>
         }
       </div>

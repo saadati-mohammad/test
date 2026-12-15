@@ -19,7 +19,7 @@ export interface TestContext {
 
 /** یک اپ کامل با دیتابیس PGlite موقت می‌سازد. */
 export async function createTestContext(): Promise<TestContext> {
-  const dir = mkdtempSync(join(tmpdir(), "rayan-test-"));
+  const dir = mkdtempSync(join(tmpdir(), "rayanai-test-"));
   const config: AppConfig = {
     env: "test",
     isProd: false,
@@ -51,9 +51,9 @@ export async function createTestContext(): Promise<TestContext> {
   };
 }
 
-export const DEMO_PASSWORD = "rayan-demo-1234";
-export const ADMIN_EMAIL = "admin@rayan.local";
-export const USER_EMAIL = "demo@rayan.local";
+export const DEMO_PASSWORD = "rayanai-demo-1234";
+export const ADMIN_EMAIL = "admin@rayanai.local";
+export const USER_EMAIL = "demo@rayanai.local";
 
 export interface Session {
   /** مقدار خام JWT نشست */
@@ -74,8 +74,8 @@ function cookieFrom(setCookie: unknown, name: string): string {
 }
 
 export function sessionFromLogin(res: request.Response): Session {
-  const token = cookieFrom(res.headers["set-cookie"], "rayan_session");
-  return { token, cookie: `rayan_session=${token}`, user: (res.body.user ?? {}) as Record<string, unknown> };
+  const token = cookieFrom(res.headers["set-cookie"], "rayanai_session");
+  return { token, cookie: `rayanai_session=${token}`, user: (res.body.user ?? {}) as Record<string, unknown> };
 }
 
 /** ورود با ایمیل/رمز و برگرداندن نشست (کوکی + JWT) */
