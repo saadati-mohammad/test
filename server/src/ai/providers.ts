@@ -283,7 +283,7 @@ export async function* streamGoogle(req: ProviderRequest, signal: AbortSignal): 
 /* ------------------------------ Dispatch + token accounting ------------------------------ */
 
 export function streamProvider(
-  provider: "anthropic" | "openai" | "google" | "openrouter",
+  provider: "anthropic" | "openai" | "google" | "openrouter" | "local",
   req: ProviderRequest,
   signal: AbortSignal,
 ): AsyncGenerator<StreamEvent> {
@@ -297,6 +297,11 @@ export function streamProvider(
         "http-referer": "https://rayvana.vercel.app",
         "x-title": "Rayvana",
       });
+    case "local": {
+      // مدل محلیِ خودمیزبان: هر سرویس سازگار با OpenAI (Ollama با /v1، llama.cpp، vLLM، LM Studio)
+      const base = (req.localBaseUrl ?? "http://127.0.0.1:11434/v1").replace(/\/$/, "");
+      return streamOpenAICompatible(req, signal, base, req.apiKey ? { "x-api-key": req.apiKey } : {});
+    }
     default:
       return streamOpenAICompatible(req, signal, "https://api.openai.com/v1");
   }

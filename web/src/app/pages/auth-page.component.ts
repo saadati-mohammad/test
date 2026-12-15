@@ -37,6 +37,8 @@ import { IconComponent } from "../shared/icon.component";
             role="tab"
             [attr.aria-selected]="mode() === 'register'"
             [class.active]="mode() === 'register'"
+            [disabled]="!registrationOpen()"
+            [title]="registrationOpen() ? '' : 'ثبت‌نام توسط مدیر سایت بسته شده است'"
             (click)="mode.set('register'); error.set('')"
           >
             ثبت‌نام
@@ -268,6 +270,8 @@ export class AuthPageComponent {
   readonly mode = signal<"login" | "register">(this.route.snapshot.queryParamMap.get("mode") === "register" ? "register" : "login");
   /** فقط وقتی سرور حساب‌های دمو را seed می‌کند، راهنمای ورود دمو نمایش داده می‌شود */
   readonly demoMode = signal(false);
+  /** اگر مالک سایت ثبت‌نام را ببندد، تب ثبت‌نام غیرفعال می‌شود */
+  readonly registrationOpen = signal(true);
   readonly loading = signal(false);
   readonly error = signal("");
   readonly showPassword = signal(false);
@@ -280,6 +284,14 @@ export class AuthPageComponent {
     void this.api
       .get<{ demoMode?: boolean }>("/api/health")
       .then((h) => this.demoMode.set(Boolean(h.demoMode)))
+      .catch(() => undefined);
+    void this.api
+      .get<{ registrationOpen?: boolean }>("/api/public/ui")
+      .then((ui) => {
+        const open = ui.registrationOpen !== false;
+        this.registrationOpen.set(open);
+        if (!open && this.mode() === "register") this.mode.set("login");
+      })
       .catch(() => undefined);
   }
 

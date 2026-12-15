@@ -51,7 +51,7 @@ export interface Conversation {
 }
 
 export interface ProviderInfo {
-  id: "demo" | "anthropic" | "openai" | "google" | "openrouter";
+  id: "demo" | "local" | "anthropic" | "openai" | "google" | "openrouter";
   name: string;
   nameFa: string;
   description: string;
@@ -177,4 +177,50 @@ export interface ApiError {
   message: string;
   details?: Array<{ path: string; message: string }>;
   requestId?: string;
+}
+
+export interface FilterRuleModel {
+  id: string;
+  label: string;
+  pattern: string;
+  flags: string;
+  replacement: string;
+  action: "replace" | "block";
+  scope: "input" | "output" | "both";
+  enabled: boolean;
+}
+
+export interface FilterScopeModel {
+  enabled: boolean;
+  blockedWords: string[];
+  blockMessage: string;
+  rules: FilterRuleModel[];
+}
+
+export interface RuntimeSettings {
+  prompts: { systemPrompt: string };
+  generation: {
+    temperature: number | null;
+    maxTokens: number | null;
+    thinking: boolean | null;
+    disableExternalProviders: boolean;
+  };
+  filters: { input: FilterScopeModel; output: FilterScopeModel };
+  model: { provider: string; model: string; label: string };
+  access: { registrationOpen: boolean; maintenance: { enabled: boolean; message: string } };
+  announcement: { enabled: boolean; text: string };
+}
+
+export interface RuntimeSettingsResponse {
+  settings: RuntimeSettings;
+  defaults: RuntimeSettings;
+  updatedAt: string | null;
+  updatedByEmail: string | null;
+}
+
+export interface PublicUiSettings {
+  announcement: { enabled: boolean; text: string };
+  maintenance: { enabled: boolean };
+  registrationOpen: boolean;
+  modelLabel: string;
 }

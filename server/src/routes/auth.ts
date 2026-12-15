@@ -9,6 +9,7 @@ import { conflict, unauthorized, badRequest } from "../http/errors.js";
 import { hashPassword, validatePasswordStrength, verifyPassword } from "../http/password.js";
 import { requireAuth } from "../http/context.js";
 import { writeAudit } from "../services/audit.js";
+import { loadRuntimeSettings } from "../services/runtime-settings.js";
 
 export interface AuthDeps {
   db: DbClient;
@@ -38,7 +39,7 @@ function publicUser(user: SessionUser) {
 export function setSessionCookie(config: AppConfig, token: string, expiresAt: Date) {
   return {
     httpOnly: true,
-    secure: config.isProd,
+    secure: config.cookieSecure,
     sameSite: "lax" as const,
     path: "/",
     expires: expiresAt,
@@ -49,6 +50,10 @@ export function createAuthRouter({ db, auth, config }: AuthDeps): Router {
   const router = Router();
 
   router.post("/register", async (req, res) => {
+    const runtime = await loadRuntimeSettings(db);
+    if (!runtime.access.registrationOpen) {
+      throw badRequest("ثبت‌نام در این سایت موقتاً بسته است.");
+    }
     const body = parseOrThrow(registerSchema, req.body);
     const pwError = validatePasswordStrength(body.password);
     if (pwError) throw badRequest(pwError);
