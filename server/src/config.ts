@@ -1,0 +1,88 @@
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+
+export type NodeEnv = "development" | "test" | "production";
+
+export interface AppConfig {
+  env: NodeEnv;
+  isProd: boolean;
+  port: number;
+  /** مسیر فایل‌های استاتیک Angular (در پروداکشن) */
+  webDist: string;
+  /** مسیر دیتابیس PGlite (در صورت نبودن DATABASE_URL) */
+  pgliteDir: string;
+  /** آدرس اتصال PostgreSQL (اختیاری) */
+  databaseUrl: string | null;
+  jwtSecret: string;
+  /** مدت اعتبار توکن ورود (ثانیه) */
+  sessionTtlSec: number;
+  /** کلیدهای سرویس‌دهنده‌های AI روی سرور (اختیاری) */
+  providerKeys: {
+    anthropic: string;
+    openai: string;
+    google: string;
+    openrouter: string;
+  };
+  /** ساخت کاربر دمو/ادمین در استارتاپ */
+  seedDemoUser: boolean;
+  /** ذخیره‌سازی موقت (مثلاً /tmp روی Vercel بدون DATABASE_URL) */
+  ephemeralStorage: boolean;
+  corsOrigins: string[];
+  logLevel: string;
+}
+
+function env(name: string, fallback = ""): string {
+  return (process.env[name] ?? fallback).trim();
+}
+
+function ensureSecret(envName: string, devFallback: boolean): string {
+  const fromEnv = env(envName);
+  if (fromEnv) return fromEnv;
+  if (!devFallback) {
+    throw new Error(
+      `${envName} must be set in production. Generate one with: openssl rand -base64 48`,
+    );
+  }
+  // در محیط توسعه/تست: یک راز پایدار در فایل .data نگه می‌داریم تا بین ری‌استارت‌ها توکن‌ها نامعتبر نشوند
+  const file = resolve(process.cwd(), ".data", "dev-jwt-secret");
+  try {
+    if (existsSync(file)) return readFileSync(file, "utf8").trim();
+    const secret = randomBytes(48).toString("base64");
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, secret, { mode: 0o600 });
+    return secret;
+  } catch {
+    return randomBytes(48).toString("base64");
+  }
+}
+
+export function loadConfig(): AppConfig {
+  const nodeEnv = (env("NODE_ENV", "development") as NodeEnv) ?? "development";
+  const isProd = nodeEnv === "production";
+  const isTest = nodeEnv === "test";
+  return {
+    env: nodeEnv,
+    isProd,
+    port: Number(env("PORT", isProd ? "8080" : "4000")),
+    webDist: resolve(process.cwd(), env("WEB_DIST", isProd ? "../web/dist/browser" : "../web/dist/browser")),
+    // روی Vercel (بدون DATABASE_URL) فقط /tmp قابل نوشتن است
+    pgliteDir: resolve(process.cwd(), env("PGLITE_DIR", process.env["VERCEL"] ? "/tmp/rayan-pg" : ".data/pg")),
+    databaseUrl: env("DATABASE_URL") || null,
+    jwtSecret: ensureSecret("JWT_SECRET", !isProd),
+    sessionTtlSec: Number(env("SESSION_TTL_HOURS", "24")) * 3600,
+    providerKeys: {
+      anthropic: env("ANTHROPIC_API_KEY"),
+      openai: env("OPENAI_API_KEY"),
+      google: env("GOOGLE_API_KEY") || env("GEMINI_API_KEY"),
+      openrouter: env("OPENROUTER_API_KEY"),
+    },
+    seedDemoUser: env("SEED_DEMO_USER", isProd ? "false" : "true") === "true",
+    ephemeralStorage: !env("DATABASE_URL") && Boolean(process.env["VERCEL"]) && env("PGLITE_DIR", "/tmp/rayan-pg").startsWith("/tmp"),
+    corsOrigins: env("CORS_ORIGINS", "http://localhost:4200")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+    logLevel: env("LOG_LEVEL", isTest ? "silent" : isProd ? "info" : "debug"),
+  };
+}
