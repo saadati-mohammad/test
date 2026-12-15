@@ -1,33 +1,33 @@
 {
   "name": "rayan",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "رایان — دستیار هوشمند فارسی‌زبان (کلون Claude)",
+  "type": "module",
+  "description": "رایان — پلتفرم هوش مصنوعی فارسی‌زبان (Angular + Express + PostgreSQL)",
+  "workspaces": [
+    "server",
+    "web"
+  ],
   "scripts": {
-    "dev": "next dev -H 0.0.0.0 -p 3000",
-    "build": "next build",
-    "start": "next start -H 0.0.0.0 -p 3000",
-    "typecheck": "tsc --noEmit",
-    "smoke": "tsx scripts/smoke-providers.ts"
-  },
-  "dependencies": {
-    "highlight.js": "^11.13.0",
-    "lucide-react": "^1.92.0",
-    "next": "16.5.1",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "react-markdown": "^10.1.0",
-    "rehype-highlight": "^7.0.2",
-    "remark-gfm": "^4.0.1",
-    "vazirmatn": "^33.0.3"
+    "dev": "concurrently -k -n server,web -c blue,magenta \"npm:dev:server\" \"npm:dev:web\"",
+    "dev:server": "npm --workspace server run dev",
+    "dev:web": "npm --workspace web run start",
+    "build": "npm --workspace web run build && npm --workspace server run build",
+    "start": "npm --workspace server run start",
+    "typecheck": "npm --workspace server run typecheck && npm --workspace web run typecheck",
+    "test": "npm --workspace server run test && npm --workspace web run test",
+    "lint": "npm --workspace server run lint && npm --workspace web run lint",
+    "migrate": "npm --workspace server run migrate",
+    "format": "prettier --write \"server/src/**/*.ts\" \"web/src/**/*.{ts,html,css}\""
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4.3.5",
-    "@types/node": "^22.10.0",
-    "@types/react": "^19.0.0",
-    "@types/react-dom": "^19.0.0",
-    "tailwindcss": "^4.3.5",
-    "tsx": "^4.23.16",
-    "typescript": "^5.7.0"
+    "concurrently": "^10.1.0",
+    "prettier": "^3.8.1",
+    "@eslint/js": "^10.0.0",
+    "eslint": "^10.17.0",
+    "typescript-eslint": "^8.0.0"
+  },
+  "engines": {
+    "node": ">=22.22"
   }
 }

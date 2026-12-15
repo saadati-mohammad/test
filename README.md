@@ -1,123 +1,199 @@
-# 🌟 رایان — هوش مصنوعی فارسی‌زبان (الهام‌گرفته از Claude)
+# رایان (Rayan) — پلتفرم هوش مصنوعی فارسی‌زبان برای تیم‌ها و کسب‌وکارها
 
-یک وب‌اپلیکیشن کامل چت‌بات با رابط کاربری مدرن، راست‌به‌چپ و فارسی، ساخته‌شده با **Next.js 16 + React 19 + Tailwind CSS 4**.
-رایان می‌تواند به مدل‌های واقعی **Anthropic Claude**، **OpenAI GPT**، **Google Gemini** و **OpenRouter** وصل شود — و حتی **بدون هیچ کلید API** با یک «مدل نمایشی داخلی» کار کند تا بتوانی رابط کاربری را فوراً امتحان کنی.
+رایان یک محصول نرم‌افزاری کامل (SaaS) برای گفت‌وگو با هوش مصنوعی است: حساب کاربری واقعی، فضای کاری تیمی، سهمیه‌ی مصرف ماهانه، پنل مدیریت، لاگ حسابرسی و استریم زنده‌ی پاسخ‌ها — با رابط کاربری فارسی و راست‌به‌چپ الهام‌گرفته از Claude.
 
-![stack](https://img.shields.io/badge/Next.js-16-black) ![react](https://img.shields.io/badge/React-19-blue) ![tailwind](https://img.shields.io/badge/Tailwind-4-38bdf8)
-
-## ✨ امکانات
-
-- 💬 **گفت‌وگوی استریمی زنده** — پاسخ‌ها کلمه‌به‌کلمه نمایش داده می‌شوند (SSE)
-- 🎨 **رابط کاربری الهام‌گرفته از Claude** — پالت رنگی گرم (کرم/خاک‌رس)، فونت وزیرمتن، کاملاً RTL
-- 🧠 **پشتیبانی از چند سرویس‌دهنده** با یک کلیک:
-  | سرویس | مدل‌ها |
-  | --- | --- |
-  | Anthropic (کلاد) | Claude Opus 4.5 / Sonnet 4.5 / Haiku 4.5 و… |
-  | OpenAI | GPT-4.1، GPT-4o، o3، o4-mini و… |
-  | Google | Gemini 2.5 Pro / Flash و… |
-  | OpenRouter | ده‌ها مدل با یک کلید واحد |
-  | رایان (نمایشی) | بدون کلید API — برای تست رابط کاربری |
-- 🔑 **مدیریت کلید API در تنظیمات** — ذخیره‌ی امن در مرورگر (localStorage) + دکمه‌ی «تست اتصال»
-- 🔄 **دریافت زنده‌ی لیست مدل‌ها** از هر سرویس‌دهنده
-- 📝 **رندر کامل مارک‌داون** — جدول، فهرست، نقل‌قول، لینک، بلوک کد با هایلایت + دکمه‌ی کپی
-- 🧩 **حالت فکر کردن (Extended Thinking)** برای مدل‌های Claude 4+ (نمایش خلاصه‌ی استدلال مدل)
-- 📎 **پیوست فایل و تصویر** — کشیدن‌ورها کردن (Drag & Drop)، Paste تصویر، خواندن فایل‌های متنی و کد
-- 🗂️ **مدیریت گفت‌وگوها** — تاریخچه در مرورگر، جستجو، تغییر نام، سنجاق کردن، حذف، گروه‌بندی زمانی
-  - دکمه‌های میانبر: `Ctrl+K` گفت‌وگوی جدید، `Ctrl+,` تنظیمات، `Esc` توقف تولید
-- ✏️ **ویرایش پیام و ارسال دوباره**، **تولید دوباره‌ی پاسخ**، **کپی پاسخ**
-- ⚙️ **تنظیمات رفتار مدل** — دستور سیستم (System Prompt)، خلاقیت (Temperature)، حداکثر طول پاسخ
-- 📱 **واکنش‌گرا (Responsive)** — موبایل با نوار کناری کشویی و دسکتاپ تمام‌عرض
-- 🌐 **رابط دو‌زبانه‌ی هوشمند** — پاسخ فارسی به پرسش فارسی، پاسخ انگلیسی به پرسش انگلیسی
-
-## 🚀 شروع سریع
-
-```bash
-# ۱) نصب وابستگی‌ها
-npm install
-
-# ۲) اجرای نسخه‌ی توسعه
-npm run dev
-# → http://localhost:3000
-```
-
-همین! برنامه به‌صورت پیش‌فرض روی **حالت نمایشی (رایان دمو)** اجرا می‌شود و بدون کلید API کار می‌کند:
-- بپرس «سلام» یا «کی هستی؟»
-- حساب کن: `(120 * 0.2) + 45`
-- بگو «یک تابع پایتون بنویس» یا «یه شعر بگو»
-
-### 🔌 اتصال به Claude (هوش مصنوعی واقعی)
-
-1. از [console.anthropic.com](https://console.anthropic.com/settings/keys) یک کلید API بگیر.
-2. در برنامه روی **⚙️ تنظیمات و مدل** بزن.
-3. سرویس **Anthropic (کلاد)** را انتخاب کن و کلید `sk-ant-...` را وارد کن.
-4. روی **تست اتصال** بزن و **ذخیره تنظیمات** را کلیک کن.
-
-از این به بعد تمام گفت‌وگوها با مدل واقعی Claude انجام می‌شود.
-
-### 🔐 کلید از طریق متغیر محیطی (اختیاری)
-
-می‌توانی کلید را به‌جای مرورگر، روی سرور نگه داری (مثلاً برای استقرار روی Vercel):
-
-```bash
-cp .env.example .env.local
-# سپس کلیدها را در .env.local قرار بده
-ANTHROPIC_API_KEY=sk-ant-...
-OPENAI_API_KEY=sk-...
-GOOGLE_API_KEY=AIza...
-OPENROUTER_API_KEY=sk-or-...
-```
-
-اگر کاربر کلیدی در تنظیمات وارد نکند، سرور از این متغیرها استفاده می‌کند.
-
-## 🏗️ معماری پروژه
-
-```
-src/
-├── app/
-│   ├── api/
-│   │   ├── chat/route.ts      # پروکسی استریم به سرویس‌دهنده‌ها (Anthropic/OpenAI/Google/OpenRouter/Demo)
-│   │   └── models/route.ts    # دریافت زنده‌ی لیست مدل‌ها از هر سرویس
-│   ├── globals.css            # تم گرم، فونت وزیرمتن، استایل مارک‌داون و کد
-│   ├── layout.tsx             # RTL، فونت، متادیتا
-│   └── page.tsx
-├── components/
-│   ├── ChatApp.tsx            # هسته‌ی برنامه: مدیریت گفت‌وگوها، استریم، میانبرها
-│   ├── Sidebar.tsx            # تاریخچه، جستجو، گروه‌بندی، تنظیمات
-│   ├── Composer.tsx           # ورودی، پیوست‌ها، انتخاب سرویس/مدل
-│   ├── MessageBubble.tsx      # حباب پیام، ویرایش، کپی، تولید دوباره
-│   ├── Markdown.tsx           # رندر مارک‌داون + بلوک کد با کپی و هایلایت
-│   └── SettingsModal.tsx      # کلید API، مدل، System Prompt، Temperature
-└── lib/
-    ├── types.ts               # تایپ‌های مشترک
-    ├── providers.ts           # تعریف سرویس‌دهنده‌ها و مدل‌ها
-    ├── demo-engine.ts         # موتور نمایشی محلی (بدون API)
-    ├── storage.ts             # ذخیره‌سازی در localStorage
-    └── server/providers.ts    # کلاینت‌های استریم برای هر سرویس‌دهنده
-```
-
-### 🧪 تست‌ها
-
-```bash
-npm run smoke     # تست پارسرهای استریم Anthropic/OpenAI/Gemini با fetch ساختگی
-npm run typecheck # بررسی تایپ‌ها
-npm run build     # بیلد پروداکشن
-```
-
-## 📦 اسکریپت‌ها
-
-| دستور | کار |
-| --- | --- |
-| `npm run dev` | اجرای سرور توسعه روی پورت 3000 |
-| `npm run build` | بیلد پروداکشن |
-| `npm start` | اجرای نسخه‌ی پروداکشن |
-| `npm run typecheck` | بررسی TypeScript |
-| `npm run smoke` | تست آفلاین پارسرهای استریم |
-
-## 🔒 نکته‌ی امنیتی
-
-- کلید API که کاربر در تنظیمات وارد می‌کند، فقط در `localStorage` مرورگر خودش ذخیره می‌شود و از طریق همان سرور Next.js به سرویس‌دهنده ارسال می‌شود.
-- اگر برنامه را عمومی روی اینترنت منتشر می‌کنی، بهتر است کلیدها را در متغیرهای محیطی سرور نگه داری و ورود کاربران را محدود کنی.
+- **فرانت‌اند:** Angular 22 (standalone، zoneless، Signal-first، بدون React) + Vitest
+- **بک‌اند:** Express 5 + TypeScript (ESM) + PostgreSQL (یا PGlite تعبیه‌شده) + jose (JWT) + Zod + Pino
+- **استقرار:** Vercel (SPA روی CDN + API به‌صورت یک Vercel Function) یا هر سرور Node.js با یک دستور
 
 ---
 
-ساخته‌شده با ❤️ — **رایان**، دستیار هوشمند فارسی‌زبان.
+## ✨ امکانات
+
+### تجربه‌ی گفت‌وگو
+- **استریم زنده (SSE)** — پاسخ کلمه‌به‌کلمه با رخدادهای `meta` / `text` / `thinking` / `done`
+- **پشتیبانی چندمدلی:** Anthropic Claude، OpenAI GPT، Google Gemini، OpenRouter و مدل نمایشی داخلی «رایان دمو» (بدون کلید API)
+- **مارک‌داون کامل** با هایلایت کد (۱۷ زبان پرکاربرد)، دکمه‌ی کپی و پاک‌سازی XSS با DOMPurify
+- **پیوست فایل و تصویر** (کشیدن‌ورها کردن، Paste، انتخاب فایل) با محدودیت حجم و تعداد
+- **مدیریت گفت‌وگوها:** جستجو، سنجاق، حذف، تولید دوباره‌ی پاسخ
+- **تنظیمات مدل:** System Prompt، Temperature، Max Tokens، حالت تفکر (Thinking)
+- **رابط کاربری** با پالت کرم/خاک‌رس، فونت وزیرمتن (self-hosted)، RTL کامل، واکنش‌گرا و حالت تیره‌ی خودکار برای بلوک کد
+
+### حسابداری و کسب‌وکار
+- **ثبت‌نام/ورود واقعی** با هش scrypt و نشست‌های قابل ابطال (JWT در کوکی `httpOnly` + پشتیبانی Bearer)
+- **فضای کاری چندمستاجری:** هر کاربر فضای کاری شخصی دارد؛ می‌تواند اعضا (owner/admin/member) اضافه/حذف کند و بین فضاهای کاری سوییچ کند
+- **سهمیه‌ی توکن ماهانه** به تفکیک پلن (رایگان ۱۰۰ هزار، حرفه‌ای ۲.۵ میلیون، تیمی ۱۰ میلیون، سازمانی ۱۰۰ میلیون)
+- **متریک مصرف:** ثبت هر درخواست (توکن ورودی/خروجی، تأخیر، خطا) و گزارش مصرف به تفکیک سرویس‌دهنده
+- **پلن‌ها و ارتقا:** صفحه‌ی قیمت‌گذاری، تغییر پلن توسط مالک فضای کاری، فرم درخواست فروش سازمانی
+- **پنل مدیریت:** KPIها، نمودار مصرف ۱۴ روزه، سهم سرویس‌دهنده‌ها، مدیریت کاربران (نقش/پلن/وضعیت)، لاگ حسابرسی
+
+### امنیت و عملیات
+- Helmet، محدودیت نرخ (کلی ۲۴۰/دقیقه، چت ۴۰/دقیقه، ورود ۳۰/۱۰دقیقه)، محدودیت حجم بدنه (۶MB)
+- اعتبارسنجی همه‌ی ورودی‌ها با Zod، پیام خطای یکسان برای ورود ناموفق (جلوگیری از افشای ایمیل)
+- لاگ ساخت‌یافته‌ی Pino با `request-id` و حذف خودکار فیلدهای حساس (Authorization/Cookie/password)
+- **Health check** در `/api/health` و `/health` (وضعیت دیتابیس، نسخه، حالت دمو/ذخیره‌سازی موقت)
+- خاموشی تدریجی (graceful shutdown)، مایگریشن‌های SQL نسخه‌دار، seed فقط در توسعه
+
+---
+
+## 🚀 شروع سریع (توسعه)
+
+**پیش‌نیاز:** Node.js 22.22+ (ترجیحاً 24) و npm
+
+```bash
+npm install
+
+# اجرای هم‌زمان API (:4000) و وب (:4200 با پروکسی /api و /health)
+npm run dev
+# → http://localhost:4200
+```
+
+حساب‌های دمو (فقط در حالت توسعه، رمز `rayan-demo-1234`):
+
+| ایمیل | نقش | پلن |
+| --- | --- | --- |
+| `demo@rayan.local` | عضو | حرفه‌ای |
+| `admin@rayan.local` | مدیر سیستم | سازمانی |
+
+> در پروداکشن (`NODE_ENV=production`) حساب دمو ساخته نمی‌شود مگر `SEED_DEMO_USER=true` را صریحاً تنظیم کنی.
+
+### اجرای پروداکشن به‌صورت تک‌پروسه (Express هم API و هم SPA)
+
+```bash
+npm run build
+SEED_DEMO_USER=true npm start
+# → http://localhost:4000  (API + وب از web/dist/browser)
+```
+
+### متغیرهای محیطی
+
+فایل [`.env.example`](.env.example) را ببین. مهم‌ترین‌ها:
+
+| متغیر | توضیح |
+| --- | --- |
+| `NODE_ENV` | `development` / `test` / `production` |
+| `PORT` | پورت سرور (پیش‌فرض توسعه ۴۰۰۰، پروداکشن ۸۰۸۰) |
+| `DATABASE_URL` | اتصال PostgreSQL مدیریت‌شده (پیشنهادی برای پروداکشن). اگر خالی باشد از PGlite استفاده می‌شود |
+| `PGLITE_DIR` | مسیر PGlite (پیش‌فرض `.data/pg`؛ روی Vercel خودکار `/tmp/rayan-pg`) |
+| `JWT_SECRET` | **در پروداکشن الزامی** — با `openssl rand -base64 48` بساز |
+| `SESSION_TTL_HOURS` | مدت اعتبار نشست (۲۴ ساعت) |
+| `SEED_DEMO_USER` / `SEED_DEMO_PASSWORD` | ساخت حساب‌های دمو |
+| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GOOGLE_API_KEY` / `OPENROUTER_API_KEY` | کلیدهای سرویس‌دهنده‌ها روی سرور (هیچ‌کدام لازم نیست؛ بدون کلید «رایان دمو» کار می‌کند) |
+| `CORS_ORIGINS` | مبدأهای مجاز (فقط توسعه، پیش‌فرض `http://localhost:4200`) |
+| `LOG_LEVEL` | سطح لاگ Pino |
+
+---
+
+## ☁️ استقرار روی Vercel
+
+پروژه برای Vercel آماده است: `vercel.json` فرانت‌اند Angular را می‌سازد و از CDN سرو می‌کند، و API را به‌صورت یک Vercel Function در `api/index.js` اجرا می‌کند (همان اپ Express).
+
+1. **دیتابیس:** یک PostgreSQL مدیریت‌شده بساز (Neon، Supabase، Vercel Postgres و…). Vercel خودش Postgres ندارد؛ Neon رایگان گزینه‌ی ساده‌ای است.
+2. **پروژه‌ی Vercel:** مخزن را وصل کن (Framework Preset: Other؛ تنظیمات از `vercel.json` خوانده می‌شود) یا با CLI دیپلوی کن.
+3. **متغیرهای محیطی (Production):**
+
+   ```
+   NODE_ENV=production
+   DATABASE_URL=postgresql://...        # الزامی برای ماندگاری داده
+   JWT_SECRET=<خروجی openssl rand -base64 48>
+   ```
+
+   اختیاری: `SEED_DEMO_USER=true` برای نمایش، یا `ANTHROPIC_API_KEY` و… برای مدل‌های واقعی.
+
+4. **دیتابیس را migrate کن:** اولین درخواست به API به‌صورت خودکار مایگریشن‌ها را اجرا می‌کند؛ یا محلی با `DATABASE_URL=... npm run migrate` این کار را انجام بده.
+
+> **نکته‌ی مهم درباره‌ی PGlite روی Vercel:** Vercel فایل‌سیستم ماندگار ندارد و فقط `/tmp` قابل نوشتن است. اگر `DATABASE_URL` تنظیم نشده باشد، رایان روی Vercel با دیتابیس PGlite در `/tmp` کار می‌کند (برای نمایش کافی است) اما داده‌ها با بازیافت نمونه پاک می‌شوند. وقتی سرور `DATABASE_URL` را تنظیم‌شده نبیند و روی Vercel باشد، یک نشانگر زرد در بالای برنامه این حالت نمایشی را به کاربر اعلام می‌کند.
+
+### ساختار `vercel.json`
+
+- `buildCommand`: `npm run build -w web && npm run build -w server`
+- `outputDirectory`: `web/dist/browser` (فایل‌های Angular روی CDN)
+- rewrite: `/api/(.*)` → `/api` (همان Vercel Function؛ Express مسیر اصلی را می‌بیند)، `/health` → `/api/health`، و بقیه‌ی مسیرها → `/index.html` (SPA fallback)
+- هدرهای امنیتی و کش طولانی برای `/assets` و `/fonts`
+
+---
+
+## 🧱 معماری
+
+```
+.
+├── shared/catalog.ts          # کاتالوگ مشترک سرویس‌دهنده‌ها، مدل‌ها، پلن‌ها (سرور و وب)
+├── server/                    # API (Express 5 + TS ESM)
+│   ├── migrations/            # 0001_init.sql, 0002_workspaces.sql, 0003_session_workspace.sql
+│   ├── src/
+│   │   ├── app.ts             # ساخت اپ: helmet, cors, rate-limit, pino, routes, static, SPA fallback
+│   │   ├── config.ts          # خواندن env + اعتبارسنجی راز پروداکشن
+│   │   ├── index.ts           # اجرای سرور با graceful shutdown
+│   │   ├── vercel.ts          # ورودی Vercel Function (اتصال/مایگریشن کش‌شده)
+│   │   ├── db/                # DbClient مشترک PGlite/Postgres، مایگریشن‌ها، seed
+│   │   ├── http/              # خطاها، اعتبارسنجی Zod، scrypt، context (auth/admin/workspace)
+│   │   ├── routes/            # auth, chat, conversations, models, usage, workspace, admin, health
+│   │   ├── services/          # auth (نشست JWT)، conversations، usage (متریک)، audit
+│   │   └── ai/                # موتور نمایشی + کلاینت‌های استریم ۴ سرویس‌دهنده
+│   └── tests/api.test.ts      # ۲۵ تست یکپارچه (supertest روی PGlite در حافظه)
+├── web/                       # SPA (Angular 22)
+│   ├── angular.json           # build → dist/, Vitest
+│   ├── proxy.conf.json        # پروکسی dev برای /api و /health
+│   └── src/app/
+│       ├── core/              # api.service (fetch wrapper)، auth.service، app.store، chat.service، toast
+│       ├── shared/            # icon.component (SVG inline)، markdown.pipe (marked + hljs + DOMPurify)
+│       ├── layout/shell       # نوار کناری، سوییچر فضای کاری، نوار سهمیه، topbar
+│       └── pages/             # auth-page، chat-page، workspace-page، pricing-page، admin-page
+├── api/index.js               # Vercel Function: re-export اپ Express بیلدشده
+└── vercel.json                # تنظیمات استقرار
+```
+
+### API
+
+| مسیر | توضیح |
+| --- | --- |
+| `POST /api/auth/register` · `/login` · `/logout` | ثبت‌نام، ورود (کوکی httpOnly)، خروج |
+| `GET /api/auth/me` · `PATCH /api/auth/me` | پروفایل، نشست‌ها، تغییر نام/رمز |
+| `POST /api/chat` | استریم SSE: رخدادهای `meta`, `thinking`, `text`, `error`, `done` |
+| `GET/POST /api/conversations` · `GET/PATCH/DELETE /:id` · `POST /:id/messages` | مدیریت گفت‌وگوها |
+| `GET /api/models` · `POST /api/models` | کاتالوگ سرویس‌دهنده‌ها/پلن‌ها و لیست زنده‌ی مدل‌ها |
+| `GET /api/usage` | خلاصه‌ی مصرف ماه، به تفکیک سرویس‌دهنده و آخرین درخواست‌ها |
+| `GET/PATCH /api/workspace` · `GET /list` · `POST /switch` · `POST /members` · `DELETE /members/:userId` · `POST /plan` · `POST /contact-sales` | فضای کاری، اعضا، سوییچ، پلن |
+| `GET /api/admin/overview` · `GET /users` · `PATCH /users/:id` · `GET /audit` | پنل مدیریت (نقش `admin`) |
+| `GET /api/health` · `/health` | بررسی سلامت |
+
+بدنه‌ی چت: `{ provider, model, messages:[{role, content, attachments?}], conversationId?, temperature?, maxTokens?, thinking? }`
+رخداد `meta` شناسه‌ی گفت‌وگو و پیام کاربر را می‌دهد؛ `done` شامل `stopReason, inputTokens, outputTokens` است.
+
+---
+
+## 🛠️ اسکریپت‌ها
+
+| دستور | کار |
+| --- | --- |
+| `npm run dev` | سرور (۴۰۰۰) + وب (۴۲۰۰) با hot reload |
+| `npm run build` | بیلد وب (Angular) و سرور (tsc) |
+| `npm start` | اجرای پروداکشن سرور (API + SPA) |
+| `npm run typecheck` | بررسی تایپ در هر دو workspace |
+| `npm test` | تست‌های سرور (Vitest + supertest) و وب (Angular unit-test / Vitest) |
+| `npm run lint` | ESLint در سرور و وب |
+| `npm run migrate` | اجرای مایگریشن‌ها روی دیتابیس پیکربندی‌شده |
+| `npm run format` | قالب‌بندی با Prettier |
+
+---
+
+## 🧪 تست‌ها
+
+- **سرور — ۲۵ تست یکپارچه** (`server/tests/api.test.ts`): سلامت، ثبت‌نام/ورود/خروج، اعتبارسنجی، کاتالوگ مدل، استریم SSE کامل + ذخیره‌سازی + متریک مصرف، محدودیت دسترسی گفت‌وگوها، فضای کاری و اعضا و سوییچ، پلن‌بندی و سهمیه، پنل مدیریت و لاگ حسابرسی.
+- **وب — ۱۳ تست** (`web/src/**/*.spec.ts`): پایپ مارک‌داون (رندر، بلوک کد، XSS، لینک‌ها)، خطای API، استور (کاتالوگ، تنظیمات پایدار، گفت‌وگوها)، رندر صفحه‌ی ورود و اعتبارسنجی فرم.
+
+---
+
+## 🔐 یادداشت‌های امنیتی
+
+- کلیدهای سرویس‌دهنده‌ها فقط روی سرور نگه‌داری می‌شوند؛ هیچ کلیدی به مرورگر فرستاده نمی‌شود.
+- نشست‌ها با JWT امضاشده (HS256) در کوکی `httpOnly` + `SameSite=Lax` (و `Secure` در پروداکشن) و رکورد نشست در دیتابیس (قابل ابطال) هستند.
+- خروجی مارک‌داون قبل از نمایش با DOMPurify پاک‌سازی می‌شود.
+- پاسخ‌های ورود ناموفق یکسان‌اند تا وجود ایمیل افشا نشود؛ حساب‌های غیرفعال بلافاصله رد می‌شوند.
+- در پروداکشن بدون `JWT_SECRET` سرور بالا نمی‌آید.
+
+---
+
+## 📄 مجوز
+
+این پروژه برای استفاده‌ی شخصی و تجاری شما ساخته شده است.
