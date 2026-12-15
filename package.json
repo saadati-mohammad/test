@@ -1,9 +1,9 @@
 {
-  "name": "rayanai",
+  "name": "rayvana",
   "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "رایان‌ای‌آی (RayanAI) — پلتفرم هوش مصنوعی فارسی‌زبان (Angular + Express + PostgreSQL)",
+  "description": "رایوانا (Rayvana) — پلتفرم هوش مصنوعی فارسی‌زبان (Angular + Express + PostgreSQL)",
   "workspaces": [
     "server",
     "web"

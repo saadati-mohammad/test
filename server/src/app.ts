@@ -22,6 +22,7 @@ import { createUsageRouter } from "./routes/usage.js";
 import { createWorkspaceRouter } from "./routes/workspace.js";
 import { createAdminRouter } from "./routes/admin.js";
 import { createHealthRouter } from "./routes/health.js";
+import { createPublicRouter } from "./routes/public.js";
 
 export interface AppDeps {
   db: DbClient;
@@ -106,6 +107,13 @@ export function createApp({ db, config, logger }: AppDeps): express.Express {
     legacyHeaders: false,
     message: { error: { code: "rate_limited", message: "سرعت پیام‌ها زیاد است؛ چند لحظه صبر کن" } },
   });
+  const leadLimiter = rateLimit({
+    windowMs: 10 * 60_000,
+    limit: 20,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: { error: { code: "rate_limited", message: "تعداد درخواست‌ها زیاد است؛ کمی بعد دوباره تلاش کن" } },
+  });
 
   const auth = new AuthService(db, config);
   app.use(attachContext(auth));
@@ -113,6 +121,10 @@ export function createApp({ db, config, logger }: AppDeps): express.Express {
   // مسیرهای سلامت
   app.use("/health", createHealthRouter(db, config));
   app.use("/api/health", createHealthRouter(db, config));
+
+  // API عمومی (صفحه‌ی لندینگ؛ بدون احراز هویت)
+  app.use("/api/public/contact-sales", leadLimiter);
+  app.use("/api/public", createPublicRouter(db, logger));
 
   // API
   const api = express.Router();

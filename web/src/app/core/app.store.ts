@@ -12,18 +12,18 @@ export interface ChatSettings {
   systemPrompt: string;
 }
 
-const SETTINGS_KEY = "rayanai.chat.settings.v1";
+const SETTINGS_KEY = "rayvana.chat.settings.v1";
 
 const DEFAULT_SETTINGS: ChatSettings = {
   provider: "demo",
-  model: "rayanai-demo-1",
+  model: "rayvana-demo-1",
   temperature: 0.7,
   maxTokens: 4096,
   thinking: false,
   systemPrompt: "",
 };
 
-export const DEFAULT_SYSTEM_PROMPT = `تو «رایان‌ای‌آی» هستی؛ یک دستیار هوشمند، دقیق، صمیمی و فارسی‌زبان که الهام‌گرفته از سبک گفت‌وگوی Claude است.
+export const DEFAULT_SYSTEM_PROMPT = `تو «رایوانا» هستی؛ یک دستیار هوشمند، دقیق، صمیمی و فارسی‌زبان که الهام‌گرفته از سبک گفت‌وگوی Claude است.
 
 قواعد پاسخ‌دهی:
 - به زبان کاربر پاسخ بده. اگر کاربر فارسی نوشت، فارسیِ روان و طبیعی بنویس.
@@ -54,7 +54,7 @@ export class AppStore {
 
   constructor() {
     try {
-      const savedActive = window.localStorage.getItem("rayanai.activeId");
+      const savedActive = window.localStorage.getItem("rayvana.activeId");
       if (savedActive) this.activeId.set(savedActive);
     } catch {
       /* ignore */
@@ -83,8 +83,8 @@ export class AppStore {
   setActiveId(id: string | null): void {
     this.activeId.set(id);
     try {
-      if (id) window.localStorage.setItem("rayanai.activeId", id);
-      else window.localStorage.removeItem("rayanai.activeId");
+      if (id) window.localStorage.setItem("rayvana.activeId", id);
+      else window.localStorage.removeItem("rayvana.activeId");
     } catch {
       /* ignore */
     }

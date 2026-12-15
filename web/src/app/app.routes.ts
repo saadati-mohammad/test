@@ -2,6 +2,7 @@ import { Routes } from "@angular/router";
 import { inject } from "@angular/core";
 import { Router } from "@angular/router";
 import { AuthService } from "./core/auth.service";
+import { CHAT_URL, isLandingSite } from "./core/site";
 
 const authGuard = () => {
   const auth = inject(AuthService);
@@ -25,40 +26,73 @@ const guestGuard = () => {
   return true;
 };
 
+/** فقط روی دامنه‌ی لندینگ (rayvana.vercel.app) ریشه‌ی سایت را به صفحه‌ی کسب‌وکار می‌دهد */
+const landingHostOnly = () => isLandingSite();
+
+/**
+ * روی دامنه‌ی لندینگ، مسیرهای اپ (ورود/چت/فضای کاری/…) به دامنه‌ی چت هدایت می‌شوند
+ * تا هر دامنه فقط نقش خودش را داشته باشد.
+ */
+const redirectAppRoutesToChat = () => {
+  if (!isLandingSite()) return true;
+  const { pathname, search } = window.location;
+  window.location.replace(`${CHAT_URL}${pathname}${search}`);
+  return false;
+};
+
+const loadLanding = () => import("./pages/landing-page.component").then((m) => m.LandingPageComponent);
+
 export const routes: Routes = [
   {
+    path: "",
+    pathMatch: "full",
+    title: "رایوانا — هوش مصنوعی فارسی‌زبان برای کسب‌وکارها",
+    canMatch: [landingHostOnly],
+    loadComponent: loadLanding,
+  },
+  {
+    path: "landing",
+    title: "رایوانا — هوش مصنوعی فارسی‌زبان برای کسب‌وکارها",
+    loadComponent: loadLanding,
+  },
+  {
     path: "login",
-    title: "ورود به رایان‌ای‌آی",
-    canActivate: [guestGuard],
+    title: "ورود به رایوانا",
+    canActivate: [redirectAppRoutesToChat, guestGuard],
     loadComponent: () => import("./pages/auth-page.component").then((m) => m.AuthPageComponent),
   },
   {
     path: "",
-    canActivate: [authGuard],
+    canActivate: [redirectAppRoutesToChat, authGuard],
     loadComponent: () => import("./layout/shell.component").then((m) => m.ShellComponent),
     children: [
       {
         path: "",
-        title: "گفت‌وگو — رایان‌ای‌آی",
+        title: "گفت‌وگو — رایوانا",
         loadComponent: () => import("./pages/chat-page.component").then((m) => m.ChatPageComponent),
       },
       {
         path: "workspace",
-        title: "فضای کاری و مصرف — رایان‌ای‌آی",
+        title: "فضای کاری و مصرف — رایوانا",
         loadComponent: () => import("./pages/workspace-page.component").then((m) => m.WorkspacePageComponent),
       },
       {
         path: "pricing",
-        title: "پلن‌ها و قیمت‌گذاری — رایان‌ای‌آی",
+        title: "پلن‌ها و قیمت‌گذاری — رایوانا",
         loadComponent: () => import("./pages/pricing-page.component").then((m) => m.PricingPageComponent),
       },
       {
         path: "admin",
-        title: "مدیریت — رایان‌ای‌آی",
+        title: "مدیریت — رایوانا",
         canActivate: [adminGuard],
         loadComponent: () => import("./pages/admin-page.component").then((m) => m.AdminPageComponent),
       },
     ],
+  },
+  {
+    path: "**",
+    canMatch: [landingHostOnly],
+    redirectTo: "",
   },
   { path: "**", redirectTo: "" },
 ];

@@ -1,6 +1,6 @@
-# رایان‌ای‌آی (RayanAI) — پلتفرم هوش مصنوعی فارسی‌زبان برای تیم‌ها و کسب‌وکارها
+# رایوانا (Rayvana) — پلتفرم هوش مصنوعی فارسی‌زبان برای تیم‌ها و کسب‌وکارها
 
-رایان‌ای‌آی یک محصول نرم‌افزاری کامل (SaaS) برای گفت‌وگو با هوش مصنوعی است: حساب کاربری واقعی، فضای کاری تیمی، سهمیه‌ی مصرف ماهانه، پنل مدیریت، لاگ حسابرسی و استریم زنده‌ی پاسخ‌ها — با رابط کاربری فارسی و راست‌به‌چپ الهام‌گرفته از Claude.
+رایوانا یک محصول نرم‌افزاری کامل (SaaS) برای گفت‌وگو با هوش مصنوعی است: حساب کاربری واقعی، فضای کاری تیمی، سهمیه‌ی مصرف ماهانه، پنل مدیریت، لاگ حسابرسی و استریم زنده‌ی پاسخ‌ها — با رابط کاربری فارسی و راست‌به‌چپ الهام‌گرفته از Claude.
 
 - **فرانت‌اند:** Angular 22 (standalone، zoneless، Signal-first، بدون React) + Vitest
 - **بک‌اند:** Express 5 + TypeScript (ESM) + PostgreSQL (یا PGlite تعبیه‌شده) + jose (JWT) + Zod + Pino
@@ -12,7 +12,7 @@
 
 ### تجربه‌ی گفت‌وگو
 - **استریم زنده (SSE)** — پاسخ کلمه‌به‌کلمه با رخدادهای `meta` / `text` / `thinking` / `done`
-- **پشتیبانی چندمدلی:** Anthropic Claude، OpenAI GPT، Google Gemini، OpenRouter و مدل نمایشی داخلی «رایان‌ای‌آی دمو» (بدون کلید API)
+- **پشتیبانی چندمدلی:** Anthropic Claude، OpenAI GPT، Google Gemini، OpenRouter و مدل نمایشی داخلی «رایوانا دمو» (بدون کلید API)
 - **مارک‌داون کامل** با هایلایت کد (۱۷ زبان پرکاربرد)، دکمه‌ی کپی و پاک‌سازی XSS با DOMPurify
 - **پیوست فایل و تصویر** (کشیدن‌ورها کردن، Paste، انتخاب فایل) با محدودیت حجم و تعداد
 - **مدیریت گفت‌وگوها:** جستجو، سنجاق، حذف، تولید دوباره‌ی پاسخ
@@ -48,12 +48,12 @@ npm run dev
 # → http://localhost:4200
 ```
 
-حساب‌های دمو (فقط در حالت توسعه، رمز `rayanai-demo-1234`):
+حساب‌های دمو (فقط در حالت توسعه، رمز `rayvana-demo-1234`):
 
 | ایمیل | نقش | پلن |
 | --- | --- | --- |
-| `demo@rayanai.local` | عضو | حرفه‌ای |
-| `admin@rayanai.local` | مدیر سیستم | سازمانی |
+| `demo@rayvana.local` | عضو | حرفه‌ای |
+| `admin@rayvana.local` | مدیر سیستم | سازمانی |
 
 > در پروداکشن (`NODE_ENV=production`) حساب دمو ساخته نمی‌شود مگر `SEED_DEMO_USER=true` را صریحاً تنظیم کنی.
 
@@ -74,11 +74,11 @@ SEED_DEMO_USER=true npm start
 | `NODE_ENV` | `development` / `test` / `production` |
 | `PORT` | پورت سرور (پیش‌فرض توسعه ۴۰۰۰، پروداکشن ۸۰۸۰) |
 | `DATABASE_URL` | اتصال PostgreSQL مدیریت‌شده (پیشنهادی برای پروداکشن). اگر خالی باشد از PGlite استفاده می‌شود |
-| `PGLITE_DIR` | مسیر PGlite (پیش‌فرض `.data/pg`؛ روی Vercel خودکار `/tmp/rayanai-pg`) |
+| `PGLITE_DIR` | مسیر PGlite (پیش‌فرض `.data/pg`؛ روی Vercel خودکار `/tmp/rayvana-pg`) |
 | `JWT_SECRET` | **در پروداکشن الزامی** — با `openssl rand -base64 48` بساز |
 | `SESSION_TTL_HOURS` | مدت اعتبار نشست (۲۴ ساعت) |
 | `SEED_DEMO_USER` / `SEED_DEMO_PASSWORD` | ساخت حساب‌های دمو |
-| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GOOGLE_API_KEY` / `OPENROUTER_API_KEY` | کلیدهای سرویس‌دهنده‌ها روی سرور (هیچ‌کدام لازم نیست؛ بدون کلید «رایان‌ای‌آی دمو» کار می‌کند) |
+| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GOOGLE_API_KEY` / `OPENROUTER_API_KEY` | کلیدهای سرویس‌دهنده‌ها روی سرور (هیچ‌کدام لازم نیست؛ بدون کلید «رایوانا دمو» کار می‌کند) |
 | `CORS_ORIGINS` | مبدأهای مجاز (فقط توسعه، پیش‌فرض `http://localhost:4200`) |
 | `LOG_LEVEL` | سطح لاگ Pino |
 
@@ -86,17 +86,28 @@ SEED_DEMO_USER=true npm start
 
 ## ☁️ استقرار روی Vercel
 
-**آدرس‌های زنده:**
+**آدرس‌های زنده (یک پروژه‌ی Vercel، دو سایت با یک دامنه‌ی جدا):**
 
-| دامنه | وضعیت |
-| --- | --- |
-| `https://rayanai-chat.vercel.app` | ✅ دامنه‌ی اصلی پروژه (روی Vercel) |
-| `https://rayanchat.vercel.app` | ↩️ ریدایرکت ۳۰۷ به `rayanai-chat.vercel.app` |
-| `https://myrayan.vercel.app` | ↩️ ریدایرکت ۳۰۸ به `rayanai-chat.vercel.app` |
-| `https://raya-red.vercel.app` | ↩️ ریدایرکت ۳۰۸ به `rayanai-chat.vercel.app` |
-| `https://rayanai.vercel.app` | ❌ در اختیار پروژه‌ی دیگری از یک حساب Vercel دیگر است (مخزن `sharif9896/rayan.ai`) — خطای ۴۰۹؛ برای گرفتنش باید از مالک آن حساب درخواست انتقال بدهی |
+| دامنه | نقش | وضعیت |
+| --- | --- | --- |
+| `https://rayvana.vercel.app` | 🌐 **صفحه‌ی لندینگ کسب‌وکار** (بازاریابی، قیمت‌ها، سوالات متداول، فرم فروش سازمانی) | ✅ فعال |
+| `https://rayvana-chat.vercel.app` | 💬 **اپلیکیشن چت** (ورود، گفت‌وگو، فضای کاری، پنل مدیریت) | ✅ فعال |
+| `https://rayanai-chat.vercel.app` | ↩️ ریدایرکت به `rayvana-chat.vercel.app` | ✅ |
+| `https://rayanchat.vercel.app` | ↩️ ریدایرکت به `rayvana-chat.vercel.app` | ✅ |
+| `https://myrayan.vercel.app` | ↩️ ریدایرکت به `rayvana-chat.vercel.app` | ✅ |
+| `https://raya-red.vercel.app` | ↩️ ریدایرکت به `rayvana-chat.vercel.app` | ✅ |
 
-پروژه‌ی Vercel با نام **`rayanai`** (`prj_xBnrvfIrN7dt9dahEUdtlpZBDQdC`) ثبت شده است. اگر دامنه‌ی واقعی (مثل `rayanai.ir` یا `rayanai.com`) داری، در تنظیمات دامنه‌های همین پروژه اضافه‌اش کن و `rayanai-chat.vercel.app` را به آن ریدایرکت بده.
+> **چرا `rayvana.chat.vercel.app` نه؟** Vercel زیردامنه‌های چندسطحی زیر `.vercel.app` را نمی‌پذیرد (فقط یک سطح مثل `rayvana-chat.vercel.app`). `rayvana.chat.vercel.app` با خطای دسترسی رد می‌شود؛ به‌جایش `rayvana-chat.vercel.app` ساخته شد که همان نقش «دامنه‌ی چت» را دارد.
+
+### تفکیک لندینگ و چت بر اساس دامنه
+
+هر دو دامنه به **همین یک پروژه‌ی Vercel** وصل‌اند و یک بیلد Angular مشترک را سرو می‌کنند. تشخیص سایت در `web/src/app/core/site.ts` بر اساس `window.location.hostname` انجام می‌شود:
+
+- روی `rayvana.vercel.app` → مسیر ریشه‌ی `/` صفحه‌ی **لندینگ** را نشان می‌دهد (guard `canMatch` در `app.routes.ts`). مسیرهای اپ (`/login`, `/workspace`, `/pricing`, `/admin`) روی این دامنه به دامنه‌ی چت هدایت می‌شوند.
+- روی `rayvana-chat.vercel.app` (و هر دامنه‌ی دیگر مثل پیش‌نمایش‌ها یا `localhost`) → مسیر ریشه اپ **چت** است؛ صفحه‌ی لندینگ هم در `/landing` در دسترس است و در نوار کناری لینک «صفحه‌ی اصلی رایوانا» دارد.
+- دکمه‌های «ورود» و «شروع رایگان» لندینگ به `https://rayvana-chat.vercel.app/login` و `.../login?mode=register` لینک می‌دهند.
+
+APIهای عمومی لندینگ (بدون احراز هویت): `GET /api/public/plans`، `GET /api/public/capabilities`، `POST /api/public/contact-sales` (با محدودیت نرخ و ثبت در لاگ حسابرسی).
 
 پروژه برای Vercel آماده است: `vercel.json` فرانت‌اند Angular را می‌سازد و از CDN سرو می‌کند، و API را به‌صورت یک Vercel Function در `api/index.js` اجرا می‌کند (همان اپ Express).
 
@@ -114,7 +125,7 @@ SEED_DEMO_USER=true npm start
 
 4. **دیتابیس را migrate کن:** اولین درخواست به API به‌صورت خودکار مایگریشن‌ها را اجرا می‌کند؛ یا محلی با `DATABASE_URL=... npm run migrate` این کار را انجام بده.
 
-> **نکته‌ی مهم درباره‌ی PGlite روی Vercel:** Vercel فایل‌سیستم ماندگار ندارد و فقط `/tmp` قابل نوشتن است. اگر `DATABASE_URL` تنظیم نشده باشد، رایان‌ای‌آی روی Vercel با دیتابیس PGlite در `/tmp` کار می‌کند (برای نمایش کافی است) اما داده‌ها با بازیافت نمونه پاک می‌شوند. وقتی سرور `DATABASE_URL` را تنظیم‌شده نبیند و روی Vercel باشد، یک نشانگر زرد در بالای برنامه این حالت نمایشی را به کاربر اعلام می‌کند.
+> **نکته‌ی مهم درباره‌ی PGlite روی Vercel:** Vercel فایل‌سیستم ماندگار ندارد و فقط `/tmp` قابل نوشتن است. اگر `DATABASE_URL` تنظیم نشده باشد، رایوانا روی Vercel با دیتابیس PGlite در `/tmp` کار می‌کند (برای نمایش کافی است) اما داده‌ها با بازیافت نمونه پاک می‌شوند. وقتی سرور `DATABASE_URL` را تنظیم‌شده نبیند و روی Vercel باشد، یک نشانگر زرد در بالای برنامه این حالت نمایشی را به کاربر اعلام می‌کند.
 
 ### ساختار `vercel.json`
 
@@ -139,7 +150,7 @@ SEED_DEMO_USER=true npm start
 │   │   ├── vercel.ts          # ورودی Vercel Function (اتصال/مایگریشن کش‌شده)
 │   │   ├── db/                # DbClient مشترک PGlite/Postgres، مایگریشن‌ها، seed
 │   │   ├── http/              # خطاها، اعتبارسنجی Zod، scrypt، context (auth/admin/workspace)
-│   │   ├── routes/            # auth, chat, conversations, models, usage, workspace, admin, health
+│   │   ├── routes/            # auth, chat, conversations, models, usage, workspace, admin, health, public (landing)
 │   │   ├── services/          # auth (نشست JWT)، conversations، usage (متریک)، audit
 │   │   └── ai/                # موتور نمایشی + کلاینت‌های استریم ۴ سرویس‌دهنده
 │   └── tests/api.test.ts      # ۲۵ تست یکپارچه (supertest روی PGlite در حافظه)
@@ -147,10 +158,10 @@ SEED_DEMO_USER=true npm start
 │   ├── angular.json           # build → dist/, Vitest
 │   ├── proxy.conf.json        # پروکسی dev برای /api و /health
 │   └── src/app/
-│       ├── core/              # api.service (fetch wrapper)، auth.service، app.store، chat.service، toast
+│       ├── core/              # api.service، auth.service، app.store، chat.service، toast، site (تشخیص دامنه‌ی لندینگ/چت)
 │       ├── shared/            # icon.component (SVG inline)، markdown.pipe (marked + hljs + DOMPurify)
 │       ├── layout/shell       # نوار کناری، سوییچر فضای کاری، نوار سهمیه، topbar
-│       └── pages/             # auth-page، chat-page، workspace-page، pricing-page، admin-page
+│       └── pages/             # landing-page، auth-page، chat-page، workspace-page، pricing-page، admin-page
 ├── api/index.js               # Vercel Function: re-export اپ Express بیلدشده
 └── vercel.json                # تنظیمات استقرار
 ```
@@ -168,6 +179,7 @@ SEED_DEMO_USER=true npm start
 | `GET/PATCH /api/workspace` · `GET /list` · `POST /switch` · `POST /members` · `DELETE /members/:userId` · `POST /plan` · `POST /contact-sales` | فضای کاری، اعضا، سوییچ، پلن |
 | `GET /api/admin/overview` · `GET /users` · `PATCH /users/:id` · `GET /audit` | پنل مدیریت (نقش `admin`) |
 | `GET /api/health` · `/health` | بررسی سلامت |
+| `GET /api/public/plans` · `/capabilities` · `POST /contact-sales` | داده‌های عمومی صفحه‌ی لندینگ (بدون ورود) |
 
 بدنه‌ی چت: `{ provider, model, messages:[{role, content, attachments?}], conversationId?, temperature?, maxTokens?, thinking? }`
 رخداد `meta` شناسه‌ی گفت‌وگو و پیام کاربر را می‌دهد؛ `done` شامل `stopReason, inputTokens, outputTokens` است.
@@ -191,8 +203,8 @@ SEED_DEMO_USER=true npm start
 
 ## 🧪 تست‌ها
 
-- **سرور — ۲۵ تست یکپارچه** (`server/tests/api.test.ts`): سلامت، ثبت‌نام/ورود/خروج، اعتبارسنجی، کاتالوگ مدل، استریم SSE کامل + ذخیره‌سازی + متریک مصرف، محدودیت دسترسی گفت‌وگوها، فضای کاری و اعضا و سوییچ، پلن‌بندی و سهمیه، پنل مدیریت و لاگ حسابرسی.
-- **وب — ۱۳ تست** (`web/src/**/*.spec.ts`): پایپ مارک‌داون (رندر، بلوک کد، XSS، لینک‌ها)، خطای API، استور (کاتالوگ، تنظیمات پایدار، گفت‌وگوها)، رندر صفحه‌ی ورود و اعتبارسنجی فرم.
+- **سرور — ۲۹ تست یکپارچه** (`server/tests/api.test.ts` + `server/tests/public.test.ts`): سلامت، ثبت‌نام/ورود/خروج، اعتبارسنجی، کاتالوگ مدل، استریم SSE کامل + ذخیره‌سازی + متریک مصرف، محدودیت دسترسی گفت‌وگوها، فضای کاری و اعضا و سوییچ، پلن‌بندی و سهمیه، پنل مدیریت و لاگ حسابرسی.
+- **وب — ۲۲ تست** (`web/src/**/*.spec.ts`): پایپ مارک‌داون (رندر، بلوک کد، XSS، لینک‌ها)، خطای API، استور (کاتالوگ، تنظیمات پایدار، گفت‌وگوها)، رندر صفحه‌ی ورود و اعتبارسنجی فرم.
 
 ---
 

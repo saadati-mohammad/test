@@ -129,7 +129,7 @@ export function createWorkspaceRouter(db: DbClient, logger: Logger): Router {
     res.json({ ok: true });
   });
 
-  /** افزودن عضو: کاربر باید از قبل در رایان‌ای‌آی ثبت‌نام کرده باشد */
+  /** افزودن عضو: کاربر باید از قبل در رایوانا ثبت‌نام کرده باشد */
   router.post("/members", async (req, res) => {
     const user = requireWorkspaceRole(req, ["owner", "admin"]);
     const body = parseOrThrow(inviteMemberSchema, req.body ?? {});
@@ -142,7 +142,7 @@ export function createWorkspaceRouter(db: DbClient, logger: Logger): Router {
       [body.email],
     );
     const target = found.rows[0];
-    if (!target) throw notFound("کاربری با این ایمیل در رایان‌ای‌آی ثبت‌نام نکرده است");
+    if (!target) throw notFound("کاربری با این ایمیل در رایوانا ثبت‌نام نکرده است");
 
     const existing = await db.query(
       `SELECT 1 FROM workspace_members WHERE workspace_id = $1 AND user_id = $2`,

@@ -13,7 +13,7 @@ import { IconComponent } from "./shared/icon.component";
     @if (!auth.loaded()) {
       <div class="bg-paper boot-screen">
         <div class="boot-logo"><app-icon name="sparkles" [size]="26" /></div>
-        <span>در حال آماده‌سازی رایان‌ای‌آی…</span>
+        <span>در حال آماده‌سازی رایوانا…</span>
       </div>
     } @else {
       <router-outlet />

@@ -4,14 +4,14 @@ import type { AppConfig } from "../config.js";
 import type { Logger } from "../logger.js";
 import { hashPassword } from "../http/password.js";
 
-/** کاربران دمو برای محیط توسعه: ادمین و کاربر عادی (رمز: rayanai-demo-1234) */
+/** کاربران دمو برای محیط توسعه: ادمین و کاربر عادی (رمز: rayvana-demo-1234) */
 export async function seedDevData(db: DbClient, config: AppConfig, logger: Logger): Promise<void> {
   if (!config.seedDemoUser) return;
 
-  const demoPass = process.env["SEED_DEMO_PASSWORD"] || "rayanai-demo-1234";
+  const demoPass = process.env["SEED_DEMO_PASSWORD"] || "rayvana-demo-1234";
   const accounts = [
-    { email: "admin@rayanai.local", name: "مدیر رایان‌ای‌آی", role: "admin" as const, plan: "enterprise" as const, quota: 100_000_000 },
-    { email: "demo@rayanai.local", name: "کاربر نمونه", role: "member" as const, plan: "pro" as const, quota: 2_500_000 },
+    { email: "admin@rayvana.local", name: "مدیر رایوانا", role: "admin" as const, plan: "enterprise" as const, quota: 100_000_000 },
+    { email: "demo@rayvana.local", name: "کاربر نمونه", role: "member" as const, plan: "pro" as const, quota: 2_500_000 },
   ];
 
   for (const acc of accounts) {

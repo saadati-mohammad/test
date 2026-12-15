@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from "@angular/core";
 import { FormsModule } from "@angular/forms";
-import { Router } from "@angular/router";
+import { ActivatedRoute, Router } from "@angular/router";
 import { ApiService } from "../core/api.service";
 import { AuthService } from "../core/auth.service";
 import { ToastService } from "../core/toast.service";
@@ -17,7 +17,7 @@ import { IconComponent } from "../shared/icon.component";
         <div class="auth-brand">
           <div class="auth-logo"><app-icon name="sparkles" [size]="24" /></div>
           <div>
-            <h1>رایان‌ای‌آی</h1>
+            <h1>رایوانا</h1>
             <p>دستیار هوشمند فارسی‌زبان برای تیم‌ها و کسب‌وکارها</p>
           </div>
         </div>
@@ -98,7 +98,7 @@ import { IconComponent } from "../shared/icon.component";
         @if (demoMode()) {
           <div class="auth-demo">
             <app-icon name="info" [size]="14" />
-            <span>حساب دمو: <code class="ltr">demo@rayanai.local</code> / <code class="ltr">rayanai-demo-1234</code></span>
+            <span>حساب دمو: <code class="ltr">demo@rayvana.local</code> / <code class="ltr">rayvana-demo-1234</code></span>
           </div>
         }
       </div>
@@ -261,9 +261,11 @@ export class AuthPageComponent {
   private readonly auth = inject(AuthService);
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   private readonly toast = inject(ToastService);
 
-  readonly mode = signal<"login" | "register">("login");
+  /** با ?mode=register (لینک «شروع رایگان» از صفحه‌ی لندینگ) مستقیم روی تب ثبت‌نام باز می‌شود */
+  readonly mode = signal<"login" | "register">(this.route.snapshot.queryParamMap.get("mode") === "register" ? "register" : "login");
   /** فقط وقتی سرور حساب‌های دمو را seed می‌کند، راهنمای ورود دمو نمایش داده می‌شود */
   readonly demoMode = signal(false);
   readonly loading = signal(false);
