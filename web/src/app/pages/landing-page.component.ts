@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from "@angular/core";
+import { ChangeDetectionStrategy, Component, OnInit, afterNextRender, inject, signal } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { ApiService } from "../core/api.service";
 import { AuthService } from "../core/auth.service";
@@ -1016,6 +1016,18 @@ export class LandingPageComponent implements OnInit {
   protected readonly chatUrl = CHAT_URL;
   protected readonly loginUrl = `${CHAT_URL}/login`;
   protected readonly signupUrl = `${CHAT_URL}/login?mode=register`;
+
+  constructor() {
+    // اگر کاربر مستقیم به /pricing یا /features آمده باشد، به همان بخش اسکرول می‌شود
+    afterNextRender(() => {
+      const path = window.location.pathname.replace(/^\//, "");
+      const target = path === "pricing" || path === "features" || path === "faq" || path === "contact"
+        ? path
+        : window.location.hash.replace(/^#/, "");
+      if (target) document.getElementById(target)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      else window.scrollTo({ top: 0 });
+    });
+  }
 
   ngOnInit(): void {
     void this.loadPlans();

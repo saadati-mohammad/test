@@ -55,6 +55,31 @@ export const routes: Routes = [
     title: "رایوانا — هوش مصنوعی فارسی‌زبان برای کسب‌وکارها",
     loadComponent: loadLanding,
   },
+  // مسیرهای مستقیم بخش‌های لندینگ فقط روی دامنه‌ی لندینگ (اسکرول به همان بخش)
+  {
+    path: "pricing",
+    title: "قیمت‌ها — رایوانا",
+    canMatch: [landingHostOnly],
+    loadComponent: loadLanding,
+  },
+  {
+    path: "features",
+    title: "امکانات — رایوانا",
+    canMatch: [landingHostOnly],
+    loadComponent: loadLanding,
+  },
+  {
+    path: "faq",
+    title: "سوالات متداول — رایوانا",
+    canMatch: [landingHostOnly],
+    loadComponent: loadLanding,
+  },
+  {
+    path: "contact",
+    title: "فروش سازمانی — رایوانا",
+    canMatch: [landingHostOnly],
+    loadComponent: loadLanding,
+  },
   {
     path: "login",
     title: "ورود به رایوانا",
