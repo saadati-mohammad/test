@@ -118,7 +118,7 @@ export async function POST(req: NextRequest) {
                       ? "https://openrouter.ai/api/v1"
                       : "https://api.openai.com/v1",
                     provider === "openrouter"
-                      ? { "http-referer": "https://raya-ai.local", "x-title": "Raya AI" }
+                      ? { "http-referer": "https://rayan-chat.local", "x-title": "Rayan AI" }
                       : {},
                   );
 

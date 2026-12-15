@@ -126,7 +126,7 @@ export function Sidebar({
               <Sparkles size={18} strokeWidth={2.2} />
             </div>
             <div>
-              <h1 className="text-[17px] font-extrabold leading-tight text-ink-900">رایا</h1>
+              <h1 className="text-[17px] font-extrabold leading-tight text-ink-900">رایان</h1>
               <p className="text-[11px] font-medium text-ink-400">دستیار هوشمند فارسی</p>
             </div>
           </div>

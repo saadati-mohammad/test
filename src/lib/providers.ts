@@ -3,8 +3,8 @@ import type { ProviderConfig, ProviderId } from "./types";
 export const PROVIDERS: Record<ProviderId, ProviderConfig> = {
   demo: {
     id: "demo",
-    name: "Raya Demo",
-    nameFa: "رایا (نسخه نمایشی)",
+    name: "Rayan Demo",
+    nameFa: "رایان (نسخه نمایشی)",
     description:
       "بدون نیاز به کلید API — یک مدل نمایشی داخلی برای تست رابط کاربری، استریم، مارک‌داون و کد.",
     baseUrl: "",
@@ -12,7 +12,7 @@ export const PROVIDERS: Record<ProviderId, ProviderConfig> = {
     keyPlaceholder: "لازم نیست",
     docsUrl: "",
     supportsVision: false,
-    models: ["raya-demo-1"],
+    models: ["rayan-demo-1"],
   },
   anthropic: {
     id: "anthropic",
@@ -95,7 +95,7 @@ export const PROVIDER_ORDER: ProviderId[] = [
   "openrouter",
 ];
 
-export const DEFAULT_SYSTEM_PROMPT = `تو «رایا» هستی؛ یک دستیار هوشمند، دقیق، صمیمی و فارسی‌زبان که الهام‌گرفته از سبک گفت‌وگوی Claude است.
+export const DEFAULT_SYSTEM_PROMPT = `تو «رایان» هستی؛ یک دستیار هوشمند، دقیق، صمیمی و فارسی‌زبان که الهام‌گرفته از سبک گفت‌وگوی Claude است.
 
 قواعد پاسخ‌دهی:
 - به زبان کاربر پاسخ بده. اگر کاربر فارسی نوشت، فارسیِ روان و طبیعی بنویس.

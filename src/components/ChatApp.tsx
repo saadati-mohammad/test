@@ -521,7 +521,7 @@ export function ChatApp() {
           <div className="flex h-12 w-12 animate-pulse items-center justify-center rounded-2xl bg-gradient-to-br from-clay-400 to-clay-600 text-white shadow-lg">
             <Sparkles size={22} />
           </div>
-          <span className="text-sm font-medium">در حال آماده‌سازی رایا…</span>
+          <span className="text-sm font-medium">در حال آماده‌سازی رایان…</span>
         </div>
       </div>
     );
@@ -733,7 +733,7 @@ function EmptyState({
         <Sparkles size={30} strokeWidth={2} />
       </div>
       <h1 className="text-center text-2xl font-extrabold text-ink-900 sm:text-3xl">
-        سلام! من <span className="text-clay-600">رایا</span> هستم
+        سلام! من <span className="text-clay-600">رایان</span> هستم
       </h1>
       <p className="mt-2 text-center text-sm leading-7 text-ink-500">
         دستیار هوشمند فارسی‌زبان — بپرس، بنویس، کد بزن و ایده بساز.

@@ -1,13 +1,13 @@
 import { DEFAULT_SYSTEM_PROMPT } from "./providers";
 import type { Conversation, Settings } from "./types";
 
-const CONV_KEY = "raya.conversations.v1";
-const SETTINGS_KEY = "raya.settings.v1";
-const ACTIVE_KEY = "raya.active.v1";
+const CONV_KEY = "rayan.conversations.v1";
+const SETTINGS_KEY = "rayan.settings.v1";
+const ACTIVE_KEY = "rayan.active.v1";
 
 export const DEFAULT_SETTINGS: Settings = {
   provider: "demo",
-  model: "raya-demo-1",
+  model: "rayan-demo-1",
   apiKeys: {},
   systemPrompt: DEFAULT_SYSTEM_PROMPT,
   temperature: 0.7,

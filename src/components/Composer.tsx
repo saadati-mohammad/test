@@ -358,7 +358,7 @@ export function Composer({
       </div>
 
       <p className="mt-2 text-center text-[11px] leading-5 text-ink-400">
-        رایا ممکن است اشتباه کند — پاسخ‌های مهم را بررسی کن.
+        رایان ممکن است اشتباه کند — پاسخ‌های مهم را بررسی کن.
         {!providerKeyReady && (
           <>
             {" "}

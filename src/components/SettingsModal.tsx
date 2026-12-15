@@ -180,7 +180,7 @@ export function SettingsModal({ open, settings, onClose, onSave }: SettingsModal
               <SettingsIcon size={18} />
             </span>
             <div>
-              <h2 className="text-base font-extrabold text-ink-900">تنظیمات رایا</h2>
+              <h2 className="text-base font-extrabold text-ink-900">تنظیمات رایان</h2>
               <p className="text-xs text-ink-400">سرویس هوش مصنوعی، کلید API و رفتار مدل</p>
             </div>
           </div>
