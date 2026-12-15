@@ -86,6 +86,17 @@ SEED_DEMO_USER=true npm start
 
 ## ☁️ استقرار روی Vercel
 
+**آدرس‌های زنده:**
+
+| دامنه | وضعیت |
+| --- | --- |
+| `https://rayanai-chat.vercel.app` | ✅ دامنه‌ی اصلی پروژه (روی Vercel) |
+| `https://rayanchat.vercel.app` | ✅ (نام قدیمی، فعال) |
+| `https://myrayan.vercel.app` | ✅ (نام قدیمی، فعال) |
+| `https://rayanai.vercel.app` | ❌ روی پروژه/حساب دیگری از Vercel رزرو شده (خطای ۴۰۹) — باید در داشبورد Vercel آزاد یا از حساب مالک منتقل شود |
+
+پروژه‌ی Vercel با نام **`rayanai`** (`prj_xBnrvfIrN7dt9dahEUdtlpZBDQdC`) ثبت شده است.
+
 پروژه برای Vercel آماده است: `vercel.json` فرانت‌اند Angular را می‌سازد و از CDN سرو می‌کند، و API را به‌صورت یک Vercel Function در `api/index.js` اجرا می‌کند (همان اپ Express).
 
 1. **دیتابیس:** یک PostgreSQL مدیریت‌شده بساز (Neon، Supabase، Vercel Postgres و…). Vercel خودش Postgres ندارد؛ Neon رایگان گزینه‌ی ساده‌ای است.
