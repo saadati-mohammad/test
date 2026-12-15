@@ -39,7 +39,7 @@ export const chatMessageSchema = z.object({
 export const chatRequestSchema = z.object({
   conversationId: idSchema.nullable().optional(),
   provider: providerIdSchema.default("demo"),
-  model: z.string().trim().min(1).max(120).default("rayanai-demo-1"),
+  model: z.string().trim().min(1).max(120).default("rayvana-demo-1"),
   messages: z.array(chatMessageSchema).min(1).max(200),
   temperature: z.number().min(0).max(1).default(0.7),
   maxTokens: z.number().int().min(64).max(32_000).default(4096),
@@ -75,6 +75,12 @@ export const contactSalesSchema = z.object({
   company: z.string().trim().min(2, "نام شرکت را وارد کن").max(200),
   phone: z.string().trim().min(5, "شماره تماس معتبر وارد کن").max(40),
   message: z.string().trim().max(2000).optional().default(""),
+});
+
+/** فرم تماس صفحه‌ی لندینگ عمومی (بدون ورود) */
+export const publicLeadSchema = contactSalesSchema.extend({
+  name: z.string().trim().min(2, "نام و نام خانوادگی را وارد کن").max(120),
+  email: z.string().trim().toLowerCase().email("ایمیل معتبر وارد کن").max(320),
 });
 
 export const adminUserUpdateSchema = z.object({

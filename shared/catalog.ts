@@ -18,12 +18,12 @@ export interface ProviderInfo {
 export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
   demo: {
     id: "demo",
-    name: "RayanAI Demo",
-    nameFa: "رایان‌ای‌آی (نسخه نمایشی)",
+    name: "Rayvana Demo",
+    nameFa: "رایوانا (نسخه نمایشی)",
     description: "مدل نمایشی داخلی — بدون کلید API، مناسب تست و شروع سریع.",
     requiresKey: false,
     supportsVision: false,
-    models: ["rayanai-demo-1"],
+    models: ["rayvana-demo-1"],
     docsUrl: "",
   },
   anthropic: {
@@ -76,7 +76,7 @@ export const PROVIDER_CATALOG: Record<ProviderId, ProviderInfo> = {
 
 export const PROVIDER_ORDER: ProviderId[] = ["demo", "anthropic", "openai", "google", "openrouter"];
 
-export const DEFAULT_SYSTEM_PROMPT = `تو «رایان‌ای‌آی» هستی؛ یک دستیار هوشمند، دقیق، صمیمی و فارسی‌زبان که الهام‌گرفته از سبک گفت‌وگوی Claude است.
+export const DEFAULT_SYSTEM_PROMPT = `تو «رایوانا» هستی؛ یک دستیار هوشمند، دقیق، صمیمی و فارسی‌زبان که الهام‌گرفته از سبک گفت‌وگوی Claude است.
 
 قواعد پاسخ‌دهی:
 - به زبان کاربر پاسخ بده. اگر کاربر فارسی نوشت، فارسیِ روان و طبیعی بنویس.

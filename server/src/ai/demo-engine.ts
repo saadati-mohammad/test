@@ -1,5 +1,5 @@
 /**
- * موتور «رایان‌ای‌آی دمو» — یک مدل نمایشی محلی که بدون کلید API کار می‌کند.
+ * موتور «رایوانا دمو» — یک مدل نمایشی محلی که بدون کلید API کار می‌کند.
  * هدف: تجربه‌ی کامل رابط کاربری (استریم، مارک‌داون، کد، ریاضی، فارسی) بدون هزینه.
  */
 
@@ -170,7 +170,7 @@ const JOKES = [
 ];
 
 function confidence(_intent: string): string {
-  return `\n\n---\n*🧪 این پاسخ توسط **مدل نمایشی رایان‌ای‌آی** تولید شد. برای گفت‌وگوی واقعی با کلاد، در تنظیمات (⚙️) کلید API خود را وارد کنید.*`;
+  return `\n\n---\n*🧪 این پاسخ توسط **مدل نمایشی رایوانا** تولید شد. برای گفت‌وگوی واقعی با کلاد، در تنظیمات (⚙️) کلید API خود را وارد کنید.*`;
 }
 
 export function generateDemoReply(
@@ -201,15 +201,15 @@ export function generateDemoReply(
   if (/^(سلام|درود|های|hello|hi|hey|slm)(\s|$|د|ت)/.test(n) && userText.length < 40) {
     const greeting =
       lang === "en"
-        ? `Hello! 👋 I'm **RayanAI** — an assistant inspired by Claude. I can chat, write code, explain concepts, summarize, and do math.\n\nHow can I help you today?`
-        : `سلام! 👋 خوش اومدی. من **رایان‌ای‌آی** هستم — می‌تونم مثل کلاد باهات گفت‌وگو کنم، کد بنویسم، توضیح بدم، خلاصه کنم و محاسبه انجام بدم.\n\nامروز چطور می‌تونم کمکت کنم؟`;
+        ? `Hello! 👋 I'm **Rayvana** — an assistant inspired by Claude. I can chat, write code, explain concepts, summarize, and do math.\n\nHow can I help you today?`
+        : `سلام! 👋 خوش اومدی. من **رایوانا** هستم — می‌تونم مثل کلاد باهات گفت‌وگو کنم، کد بنویسم، توضیح بدم، خلاصه کنم و محاسبه انجام بدم.\n\nامروز چطور می‌تونم کمکت کنم؟`;
     return { text: greeting + confidence("greet") };
   }
 
   // ۳) هویت
   if (/(تو کی هستی|کی هستی|اسمت چیه|چه هوش مصنوعی|چه کاری میتونی|چیکار میتونی|قابلیت|خودت را معرفی|معرفی کن)/.test(n)) {
     return {
-      text: `من **رایان‌ای‌آی** هستم؛ یک دستیار هوشمند فارسی‌زبان با الهام از سبک گفت‌وگوی **Claude**.
+      text: `من **رایوانا** هستم؛ یک دستیار هوشمند فارسی‌زبان با الهام از سبک گفت‌وگوی **Claude**.
 
 می‌تونم این کارها رو برات انجام بدم:
 
@@ -286,7 +286,7 @@ export function generateDemoReply(
   // ۹) پاسخ انگلیسی
   if (lang === "en") {
     return {
-      text: `I'm **RayanAI**, an assistant inspired by Claude's conversation style. 🌟
+      text: `I'm **Rayvana**, an assistant inspired by Claude's conversation style. 🌟
 
 Right now I'm running in **demo mode**, so I can help with simple things like math (try \`(12 * 7) + 5\`), code templates, and brainstorming.
 

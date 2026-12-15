@@ -1,4 +1,4 @@
--- 0001: اسکیمای پایه‌ی رایان‌ای‌آی (کاربران، نشست‌ها، گفت‌وگوها، پیام‌ها، رخدادها)
+-- 0001: اسکیمای پایه‌ی رایوانا (کاربران، نشست‌ها، گفت‌وگوها، پیام‌ها، رخدادها)
 
 CREATE TABLE IF NOT EXISTS users (
   id UUID PRIMARY KEY,
@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS conversations (
   id UUID PRIMARY KEY,
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   title VARCHAR(200) NOT NULL DEFAULT 'گفت‌وگوی جدید',
-  model VARCHAR(120) NOT NULL DEFAULT 'rayanai-demo-1',
+  model VARCHAR(120) NOT NULL DEFAULT 'rayvana-demo-1',
   provider VARCHAR(40) NOT NULL DEFAULT 'demo',
   pinned BOOLEAN NOT NULL DEFAULT false,
   archived_at TIMESTAMPTZ,

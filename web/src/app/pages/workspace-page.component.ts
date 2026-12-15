@@ -45,7 +45,7 @@ import type { UsageSummary, WorkspaceInfo } from "../core/models";
             <div class="stat-card card card-pad">
               <span class="stat-label">اعضای فضای کاری</span>
               <strong class="stat-num ltr">{{ w.members.length }} <small>عضو</small></strong>
-              <small>دعوت اعضا فقط برای ایمیل‌های ثبت‌نام‌شده در رایان‌ای‌آی</small>
+              <small>دعوت اعضا فقط برای ایمیل‌های ثبت‌نام‌شده در رایوانا</small>
             </div>
             <div class="stat-card card card-pad">
               <span class="stat-label">سهمیه‌ی پلن</span>

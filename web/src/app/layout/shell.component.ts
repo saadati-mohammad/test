@@ -6,6 +6,7 @@ import { ChatService } from "../core/chat.service";
 import { ToastService } from "../core/toast.service";
 import { IconComponent } from "../shared/icon.component";
 import type { Conversation } from "../core/models";
+import { landingHref } from "../core/site";
 
 @Component({
   selector: "app-shell",
@@ -24,7 +25,7 @@ import type { Conversation } from "../core/models";
           <a class="brand" routerLink="/">
             <span class="brand-logo"><app-icon name="sparkles" [size]="18" /></span>
             <span class="brand-text">
-              <strong>رایان‌ای‌آی</strong>
+              <strong>رایوانا</strong>
               <small>دستیار هوشمند فارسی</small>
             </span>
           </a>
@@ -59,6 +60,10 @@ import type { Conversation } from "../core/models";
               مدیریت سیستم
             </a>
           }
+          <a [href]="landingUrl" class="nav-link nav-external" target="_blank" rel="noopener">
+            <app-icon name="globe" [size]="16" />
+            صفحه‌ی اصلی رایوانا
+          </a>
         </nav>
 
         <div class="search-wrap">
@@ -284,6 +289,14 @@ import type { Conversation } from "../core/models";
       background: white;
       color: var(--clay-700);
       box-shadow: var(--shadow-sm);
+    }
+    .nav-external {
+      border-top: 1px dashed var(--cream-300);
+      border-radius: 0 0 10px 10px;
+      margin-top: 4px;
+      padding-top: 10px;
+      color: var(--ink-500);
+      font-size: 12.5px;
     }
     .search-wrap {
       position: relative;
@@ -709,6 +722,9 @@ import type { Conversation } from "../core/models";
   `,
 })
 export class ShellComponent {
+  /** لینک صفحه‌ی لندینگ: در پروداکشن به دامنه‌ی مستقل، در توسعه‌ی محلی به /landing */
+  protected readonly landingUrl = landingHref("/");
+
   protected readonly auth = inject(AuthService);
   protected readonly store = inject(AppStore);
   private readonly chat = inject(ChatService);

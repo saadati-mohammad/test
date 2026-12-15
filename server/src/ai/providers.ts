@@ -294,8 +294,8 @@ export function streamProvider(
       return streamGoogle(req, signal);
     case "openrouter":
       return streamOpenAICompatible(req, signal, "https://openrouter.ai/api/v1", {
-        "http-referer": "https://rayanai.vercel.app",
-        "x-title": "RayanAI",
+        "http-referer": "https://rayvana.vercel.app",
+        "x-title": "Rayvana",
       });
     default:
       return streamOpenAICompatible(req, signal, "https://api.openai.com/v1");

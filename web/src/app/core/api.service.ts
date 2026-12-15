@@ -22,7 +22,7 @@ export class ApiService {
         signal,
         headers: {
           ...(body !== undefined ? { "content-type": "application/json" } : {}),
-          "x-requested-with": "rayanai-web",
+          "x-requested-with": "rayvana-web",
         },
         body: body !== undefined ? JSON.stringify(body) : undefined,
       });
@@ -77,7 +77,7 @@ export class ApiService {
           method: "POST",
           credentials: "include",
           signal: controller.signal,
-          headers: { "content-type": "application/json", "x-requested-with": "rayanai-web" },
+          headers: { "content-type": "application/json", "x-requested-with": "rayvana-web" },
           body: JSON.stringify(body),
         });
 

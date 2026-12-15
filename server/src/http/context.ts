@@ -16,7 +16,7 @@ declare module "express-serve-static-core" {
 
 export function attachContext(auth: AuthService) {
   return async (req: Request, _res: Response, next: NextFunction) => {
-    const token = req.cookies?.["rayanai_session"] as string | undefined;
+    const token = req.cookies?.["rayvana_session"] as string | undefined;
     const header = req.headers.authorization;
     const bearer = header?.startsWith("Bearer ") ? header.slice(7) : undefined;
     const user = await auth.resolveSession(bearer ?? token).catch(() => null);
