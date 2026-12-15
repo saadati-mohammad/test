@@ -2,10 +2,10 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "رایا — دستیار هوشمند فارسی",
+  title: "رایان — دستیار هوشمند فارسی",
   description:
-    "رایا: هوش مصنوعی فارسی‌زبان با الهام از Claude — گفت‌وگوی استریمی، پشتیبانی از Anthropic، OpenAI، Google و OpenRouter با پشتیبانی کامل راست‌به‌چپ.",
-  applicationName: "رایا",
+    "رایان: هوش مصنوعی فارسی‌زبان با الهام از Claude — گفت‌وگوی استریمی، پشتیبانی از Anthropic، OpenAI، Google و OpenRouter با پشتیبانی کامل راست‌به‌چپ.",
+  applicationName: "رایان",
 };
 
 export const viewport: Viewport = {
