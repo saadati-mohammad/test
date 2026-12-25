@@ -67,7 +67,7 @@ async def _no_sleep(_: float) -> None:
 @pytest.mark.asyncio
 async def test_fetch_candles_normalizes_source_timestamped_quote_ohlcv() -> None:
     async def _handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.path == f"/networks/base/pools/{POOL}/ohlcv/minute"
+        assert request.url.path == f"/api/v2/networks/base/pools/{POOL}/ohlcv/minute"
         assert request.url.params["currency"] == "token"
         assert request.url.params["token"] == "base"
         assert request.headers["Accept"] == "application/json;version=20230203"
