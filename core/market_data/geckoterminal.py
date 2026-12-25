@@ -173,7 +173,9 @@ class GeckoTerminalOhlcvAdapter:
             try:
                 payload = json.loads(raw_body, parse_float=Decimal)
             except (ValueError, json.JSONDecodeError) as exc:
-                raise GeckoTerminalPayloadError("GeckoTerminal response was not valid JSON") from exc
+                raise GeckoTerminalPayloadError(
+                    "GeckoTerminal response was not valid JSON"
+                ) from exc
             if not isinstance(payload, dict):
                 raise GeckoTerminalPayloadError("GeckoTerminal response must be a JSON object")
             return payload, raw_body, hashlib.sha256(response.content).hexdigest()
