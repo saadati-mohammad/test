@@ -1,7 +1,7 @@
 """Small Python reference for differential testing of the Rust risk gate."""
 
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 
 
 @dataclass(frozen=True)
@@ -20,7 +20,7 @@ class RiskLimits:
     max_market_data_age_ms: int
 
 
-class RejectReason(str, Enum):
+class RejectReason(StrEnum):
     INVALID_INPUT = "invalid_input"
     ORDER_NOTIONAL_EXCEEDED = "order_notional_exceeded"
     ASSET_EXPOSURE_EXCEEDED = "asset_exposure_exceeded"
@@ -37,7 +37,13 @@ def validate(intent: OrderIntent, limits: RiskLimits) -> str | None:
         limits.max_asset_exposure,
         limits.max_slippage_bps,
     )
-    if any(not isinstance(value, (int, float)) or value < 0 or value != value or value == float("inf") for value in numeric_values):
+    if any(
+        not isinstance(value, (int, float))
+        or value < 0
+        or value != value
+        or value == float("inf")
+        for value in numeric_values
+    ):
         return RejectReason.INVALID_INPUT.value
     if intent.market_data_age_ms < 0:
         return RejectReason.INVALID_INPUT.value

@@ -94,20 +94,29 @@ mod tests {
     fn rejects_excessive_notional() {
         let mut order = intent();
         order.notional = 101.0;
-        assert_eq!(validate(&order, &limits()), RiskDecision::Rejected(RejectReason::OrderNotionalExceeded));
+        assert_eq!(
+            validate(&order, &limits()),
+            RiskDecision::Rejected(RejectReason::OrderNotionalExceeded)
+        );
     }
 
     #[test]
     fn rejects_stale_data() {
         let mut order = intent();
         order.market_data_age_ms = 2_001;
-        assert_eq!(validate(&order, &limits()), RiskDecision::Rejected(RejectReason::StaleMarketData));
+        assert_eq!(
+            validate(&order, &limits()),
+            RiskDecision::Rejected(RejectReason::StaleMarketData)
+        );
     }
 
     #[test]
     fn rejects_nan_input() {
         let mut order = intent();
         order.notional = f64::NAN;
-        assert_eq!(validate(&order, &limits()), RiskDecision::Rejected(RejectReason::InvalidInput));
+        assert_eq!(
+            validate(&order, &limits()),
+            RiskDecision::Rejected(RejectReason::InvalidInput)
+        );
     }
 }
