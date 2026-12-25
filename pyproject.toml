@@ -11,7 +11,14 @@ requires-python = ">=3.11"
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "pytest-asyncio>=0.23", "ruff>=0.5", "mypy>=1.10"]
+dev = [
+  "pytest>=8.0",
+  "pytest-asyncio>=0.23",
+  "ruff>=0.5",
+  "mypy>=1.10",
+  "playwright==1.66.1",
+  "pytest-playwright==0.10.0",
+]
 
 [tool.setuptools.packages.find]
 include = ["core*", "backtesting*", "paper_trading*"]
@@ -19,6 +26,7 @@ include = ["core*", "backtesting*", "paper_trading*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+addopts = "-ra"
 
 [tool.ruff]
 line-length = 100

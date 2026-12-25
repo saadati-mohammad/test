@@ -6,14 +6,15 @@ Research-first, multi-stage crypto trading system. Initial target: **Base / spot
 
 The GitHub repository is the durable source of truth for scope, progress, decisions, test evidence, and the next task. Chat history is not the project record.
 
-- [Current project status](docs/PROJECT_STATUS.md) — current phase, blockers, verified checks, and next action.
-- [Delivery roadmap](docs/roadmap/ROADMAP.md) — ordered implementation phases and exit gates.
-- [Progress log](docs/PROGRESS_LOG.md) — append-only history of work and evidence.
-- [AI / new-chat handoff](docs/AI_HANDOFF.md) — how a new ChatGPT conversation reloads context.
-- [AI and contributor rules](AGENTS.md) — mandatory working rules.
+- [Current project status](docs/PROJECT_STATUS.md)
+- [Delivery roadmap](docs/roadmap/ROADMAP.md)
+- [Progress log](docs/PROGRESS_LOG.md)
+- [AI / new-chat handoff](docs/AI_HANDOFF.md)
+- [AI and contributor rules](AGENTS.md)
 - [Product requirements](docs/product/REQUIREMENTS.md)
 - [Architecture](docs/architecture/OVERVIEW.md)
 - [Architecture decisions](docs/DECISIONS.md)
+- [Developer setup and quality gates](docs/DEVELOPMENT.md)
 
 ## Principles
 
@@ -33,24 +34,26 @@ The GitHub repository is the durable source of truth for scope, progress, decisi
 - Historical backtesting with fees, gas assumptions, slippage, and conservative fill modelling.
 - Live-data paper trading with virtual balances only.
 - Independent Rust risk gate.
-- Local API and basic operator dashboard.
-- Automated tests, reproducible configuration, and structured logs.
+- Local API and operator dashboard.
+- Automated Python, Rust, and Playwright checks.
 
 No wallet connection, transaction signing, leverage, or live trading in the MVP.
 
 ## Repository layout
 
-- apps/ — planned API, worker, and dashboard applications
-- core/ — Python market data, strategies, portfolio and shared domain logic
-- crates/risk-engine/ — Rust risk validation core
-- backtesting/ and paper_trading/ — planned simulation modules
-- docs/ — requirements, architecture, roadmap, status, decisions and handoff
-- config/ — safe example configuration
-- tests/ — automated tests
-- .github/workflows/ — CI checks
+- `apps/api/` — FastAPI operator API boundary
+- `apps/worker/` — long-running ingestion and paper orchestration boundary
+- `apps/dashboard/` — browser operator UI boundary (Playwright E2E is planned here)
+- `core/` — Python domain logic and risk reference
+- `crates/risk-engine/` — Rust risk validation core
+- `backtesting/` — historical simulation package
+- `paper_trading/` — virtual portfolio and order ledger package
+- `tests/` — unit, integration, and browser-toolchain tests
+- `docs/` — product, architecture, development, roadmap, status, and handoff
+- `.github/workflows/` — automated quality gates
 
-## Working agreement
+## Verification
 
-Every implementation session must begin by reading the current project status and the latest GitHub Actions results. Every session must end by updating the status and appending a progress-log entry. A phase is complete only when its documented exit gate is supported by committed code and passing test evidence.
+Use Python 3.11+, stable Rust, and Git. Follow [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for a clean setup and run `make check`. Playwright's Chromium browser is installed with `make install-browsers`; CI installs it automatically.
 
-The project is intentionally local-first. Cloud services and production deployment are deferred until their phase is reached and their cost/free-tier constraints are verified.
+The project is intentionally local-first. Cloud services and production deployment are deferred until the relevant phase is reached and free-tier constraints are understood.
