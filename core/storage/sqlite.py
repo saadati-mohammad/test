@@ -12,7 +12,6 @@ from core.contracts.v1 import MarketObservation
 from core.market_data.provider import MarketDataEnvelope
 from core.market_data.quality import MarketDataQualityReport
 
-
 SCHEMA_VERSION = 1
 
 
