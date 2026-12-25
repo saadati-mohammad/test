@@ -41,3 +41,6 @@ MVP order intents are paper-only. `ExecutionEvent.paper_mode` is a literal true 
 The V1 risk contract remains readable for compatibility but is not sufficient for the MVP policy. V2 request and response models live alongside V1 and carry a separate schema version. V2 includes projected total exposure, current daily loss, current drawdown, pool liquidity, pause state, and all policy limits. Python reference tests and Rust tests share the same request/response JSON fixtures under `contracts/v2/fixtures/`.
 
 V2 validation rejects invalid/non-finite values and invalid limit configuration before evaluating policy. Rejection priority is deterministic: invalid input/configuration, manual pause, stale market data, order limit, per-asset exposure, total exposure, daily loss, drawdown, pool liquidity, and slippage.
+
+
+V2 also models current versus projected asset and total exposure. A `reduce_only` intent is valid only when it strictly lowers at least one exposure and increases neither. Such an exit remains eligible during a trading pause or daily-loss/drawdown stop, but it must still pass freshness, order-size, liquidity, and slippage constraints. This allows risk reduction without reopening new exposure.

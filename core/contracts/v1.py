@@ -328,18 +328,33 @@ class RiskCheckResponseV1(ContractModel):
 
 class RiskEngineIntentV2(ContractModel):
     notional: Annotated[float, Field(gt=0, allow_inf_nan=False)]
+    current_asset_exposure: NonNegativeFloat
     proposed_asset_exposure: NonNegativeFloat
+    current_total_exposure: NonNegativeFloat
     proposed_total_exposure: NonNegativeFloat
     current_daily_loss: NonNegativeFloat
     current_drawdown_fraction: Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
     pool_liquidity: NonNegativeFloat
     estimated_slippage_bps: NonNegativeFloat
     market_data_age_ms: NonNegativeInt
+    reduce_only: bool = False
 
     @model_validator(mode="after")
     def validate_exposure_consistency(self) -> "RiskEngineIntentV2":
-        if self.proposed_total_exposure < self.proposed_asset_exposure:
+        if (
+            self.proposed_total_exposure < self.proposed_asset_exposure
+            or self.current_total_exposure < self.current_asset_exposure
+        ):
             raise ValueError("total exposure cannot be less than per-asset exposure")
+        if self.reduce_only and (
+            self.proposed_asset_exposure > self.current_asset_exposure
+            or self.proposed_total_exposure > self.current_total_exposure
+            or (
+                self.proposed_asset_exposure == self.current_asset_exposure
+                and self.proposed_total_exposure == self.current_total_exposure
+            )
+        ):
+            raise ValueError("reduce_only requires a strictly lower projected exposure")
         return self
 
 

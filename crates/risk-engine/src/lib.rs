@@ -32,6 +32,8 @@ pub struct OrderIntent {
     pub proposed_asset_exposure: f64,
     pub estimated_slippage_bps: f64,
     pub market_data_age_ms: u64,
+    #[serde(default)]
+    pub reduce_only: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -118,7 +120,9 @@ impl RiskCheckResponseV1 {
 #[serde(deny_unknown_fields)]
 pub struct RiskEngineIntentV2 {
     pub notional: f64,
+    pub current_asset_exposure: f64,
     pub proposed_asset_exposure: f64,
+    pub current_total_exposure: f64,
     pub proposed_total_exposure: f64,
     pub current_daily_loss: f64,
     pub current_drawdown_fraction: f64,
@@ -226,7 +230,9 @@ pub fn validate(intent: &OrderIntent, limits: &RiskLimits) -> RiskDecision {
 pub fn validate_v2(intent: &RiskEngineIntentV2, limits: &RiskEngineLimitsV2) -> RiskDecision {
     let intent_values = [
         intent.notional,
+        intent.current_asset_exposure,
         intent.proposed_asset_exposure,
+        intent.current_total_exposure,
         intent.proposed_total_exposure,
         intent.current_daily_loss,
         intent.current_drawdown_fraction,
@@ -253,6 +259,12 @@ pub fn validate_v2(intent: &RiskEngineIntentV2, limits: &RiskEngineLimitsV2) -> 
     if intent.notional <= 0.0
         || intent.current_drawdown_fraction > 1.0
         || intent.proposed_total_exposure < intent.proposed_asset_exposure
+        || intent.current_total_exposure < intent.current_asset_exposure
+        || (intent.reduce_only
+            && (intent.proposed_asset_exposure > intent.current_asset_exposure
+                || intent.proposed_total_exposure > intent.current_total_exposure
+                || (intent.proposed_asset_exposure == intent.current_asset_exposure
+                    && intent.proposed_total_exposure == intent.current_total_exposure)))
         || limits.max_order_notional <= 0.0
         || limits.max_asset_exposure <= 0.0
         || limits.max_total_exposure <= 0.0
@@ -262,6 +274,22 @@ pub fn validate_v2(intent: &RiskEngineIntentV2, limits: &RiskEngineLimitsV2) -> 
         || limits.max_market_data_age_ms == 0
     {
         return RiskDecision::Rejected(RejectReason::InvalidInput);
+    }
+
+    if intent.reduce_only {
+        if intent.market_data_age_ms > limits.max_market_data_age_ms {
+            return RiskDecision::Rejected(RejectReason::StaleMarketData);
+        }
+        if intent.notional > limits.max_order_notional {
+            return RiskDecision::Rejected(RejectReason::OrderNotionalExceeded);
+        }
+        if intent.pool_liquidity < limits.min_pool_liquidity {
+            return RiskDecision::Rejected(RejectReason::InsufficientLiquidity);
+        }
+        if intent.estimated_slippage_bps > limits.max_slippage_bps {
+            return RiskDecision::Rejected(RejectReason::SlippageExceeded);
+        }
+        return RiskDecision::Approved;
     }
 
     if limits.trading_paused {
@@ -342,13 +370,16 @@ mod tests {
     fn intent_v2() -> RiskEngineIntentV2 {
         RiskEngineIntentV2 {
             notional: 25.0,
+            current_asset_exposure: 40.0,
             proposed_asset_exposure: 50.0,
+            current_total_exposure: 80.0,
             proposed_total_exposure: 100.0,
             current_daily_loss: 10.0,
             current_drawdown_fraction: 0.02,
             pool_liquidity: 500_000.0,
             estimated_slippage_bps: 10.0,
             market_data_age_ms: 100,
+            reduce_only: false,
         }
     }
 
@@ -437,6 +468,29 @@ mod tests {
         let mut order = intent_v2();
         order.market_data_age_ms = 2_001;
         assert_v2_rejected(order, RejectReason::StaleMarketData);
+    }
+
+    #[test]
+    fn reduce_only_exit_is_allowed_during_risk_stop() {
+        let mut order = intent_v2();
+        order.proposed_asset_exposure = 20.0;
+        order.proposed_total_exposure = 60.0;
+        order.current_daily_loss = 200.0;
+        order.current_drawdown_fraction = 0.05;
+        order.reduce_only = true;
+        let mut policy = limits_v2();
+        policy.trading_paused = true;
+        assert_eq!(validate_v2(&order, &policy), RiskDecision::Approved);
+    }
+
+    #[test]
+    fn reduce_only_order_must_strictly_reduce_exposure() {
+        let mut order = intent_v2();
+        order.reduce_only = true;
+        assert_eq!(
+            validate_v2(&order, &limits_v2()),
+            RiskDecision::Rejected(RejectReason::InvalidInput)
+        );
     }
 
     #[test]

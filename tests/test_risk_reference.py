@@ -21,13 +21,16 @@ FIXTURES = Path(__file__).parents[1] / "contracts" / "v2" / "fixtures"
 def valid_intent() -> RiskEngineIntentV2:
     return RiskEngineIntentV2(
         notional=25.0,
+        current_asset_exposure=40.0,
         proposed_asset_exposure=50.0,
+        current_total_exposure=80.0,
         proposed_total_exposure=100.0,
         current_daily_loss=10.0,
         current_drawdown_fraction=0.02,
         pool_liquidity=500_000.0,
         estimated_slippage_bps=10.0,
         market_data_age_ms=100,
+        reduce_only=False,
     )
 
 
@@ -155,3 +158,21 @@ def test_shared_v2_request_and_response_fixtures_validate() -> None:
 
     assert json.loads(request_raw)["schema_version"] == 2
     assert json.loads(response_raw)["schema_version"] == 2
+
+
+def test_reduce_only_exit_is_allowed_during_risk_stop() -> None:
+    intent = replace(
+        valid_intent(),
+        proposed_asset_exposure=20.0,
+        proposed_total_exposure=60.0,
+        current_daily_loss=200.0,
+        current_drawdown_fraction=0.05,
+        reduce_only=True,
+    )
+    limits = replace(valid_limits(), trading_paused=True)
+    assert validate_v2(intent, limits) is None
+
+
+def test_reduce_only_cannot_increase_exposure() -> None:
+    intent = replace(valid_intent(), reduce_only=True)
+    assert validate_v2(intent, valid_limits()) == RejectReason.INVALID_INPUT.value

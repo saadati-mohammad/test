@@ -13,8 +13,11 @@ def request() -> RiskCheckRequestV2:
         request_id="client-test-001",
         intent={
             "notional": 25.0,
+            "current_asset_exposure": 40.0,
             "proposed_asset_exposure": 50.0,
+            "current_total_exposure": 80.0,
             "proposed_total_exposure": 100.0,
+            "reduce_only": False,
             "current_daily_loss": 10.0,
             "current_drawdown_fraction": 0.02,
             "pool_liquidity": 500_000.0,

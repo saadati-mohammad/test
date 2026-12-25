@@ -26,13 +26,16 @@ class RiskLimits:
 @dataclass(frozen=True, slots=True)
 class RiskEngineIntentV2:
     notional: float
+    current_asset_exposure: float
     proposed_asset_exposure: float
+    current_total_exposure: float
     proposed_total_exposure: float
     current_daily_loss: float
     current_drawdown_fraction: float
     pool_liquidity: float
     estimated_slippage_bps: float
     market_data_age_ms: int
+    reduce_only: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,7 +111,9 @@ def validate_v2(
     """Validate all MVP risk limits. Rejection priority is deterministic and mirrored in Rust."""
     intent_values = (
         intent.notional,
+        intent.current_asset_exposure,
         intent.proposed_asset_exposure,
+        intent.current_total_exposure,
         intent.proposed_total_exposure,
         intent.current_daily_loss,
         intent.current_drawdown_fraction,
@@ -130,6 +135,19 @@ def validate_v2(
         intent.notional <= 0
         or intent.current_drawdown_fraction > 1
         or intent.proposed_total_exposure < intent.proposed_asset_exposure
+        or intent.current_total_exposure < intent.current_asset_exposure
+        or type(intent.reduce_only) is not bool
+        or (
+            intent.reduce_only
+            and (
+                intent.proposed_asset_exposure > intent.current_asset_exposure
+                or intent.proposed_total_exposure > intent.current_total_exposure
+                or (
+                    intent.proposed_asset_exposure == intent.current_asset_exposure
+                    and intent.proposed_total_exposure == intent.current_total_exposure
+                )
+            )
+        )
         or limits.max_order_notional <= 0
         or limits.max_asset_exposure <= 0
         or limits.max_total_exposure <= 0
@@ -142,6 +160,17 @@ def validate_v2(
         or intent.market_data_age_ms < 0
     ):
         return RejectReason.INVALID_INPUT.value
+
+    if intent.reduce_only:
+        if intent.market_data_age_ms > limits.max_market_data_age_ms:
+            return RejectReason.STALE_MARKET_DATA.value
+        if intent.notional > limits.max_order_notional:
+            return RejectReason.ORDER_NOTIONAL_EXCEEDED.value
+        if intent.pool_liquidity < limits.min_pool_liquidity:
+            return RejectReason.INSUFFICIENT_LIQUIDITY.value
+        if intent.estimated_slippage_bps > limits.max_slippage_bps:
+            return RejectReason.SLIPPAGE_EXCEEDED.value
+        return None
 
     if limits.trading_paused:
         return RejectReason.TRADING_PAUSED.value
