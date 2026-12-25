@@ -57,7 +57,11 @@ def test_valid_order_is_approved() -> None:
             RejectReason.ORDER_NOTIONAL_EXCEEDED.value,
         ),
         (
-            replace(valid_intent(), proposed_asset_exposure=251.0),
+            replace(
+                valid_intent(),
+                proposed_asset_exposure=251.0,
+                proposed_total_exposure=300.0,
+            ),
             valid_limits(),
             RejectReason.ASSET_EXPOSURE_EXCEEDED.value,
         ),

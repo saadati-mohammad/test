@@ -223,10 +223,7 @@ pub fn validate(intent: &OrderIntent, limits: &RiskLimits) -> RiskDecision {
 }
 
 /// Full MVP risk gate. All malformed inputs and invalid policies fail closed.
-pub fn validate_v2(
-    intent: &RiskEngineIntentV2,
-    limits: &RiskEngineLimitsV2,
-) -> RiskDecision {
+pub fn validate_v2(intent: &RiskEngineIntentV2, limits: &RiskEngineLimitsV2) -> RiskDecision {
     let intent_values = [
         intent.notional,
         intent.proposed_asset_exposure,
@@ -476,7 +473,9 @@ mod tests {
         let request: RiskCheckRequestV1 =
             serde_json::from_str(REQUEST_FIXTURE).expect("v1 request fixture must parse");
         assert_eq!(request.schema_version, 1);
-        request.validate_contract().expect("v1 request must validate");
+        request
+            .validate_contract()
+            .expect("v1 request must validate");
         assert_eq!(
             validate(&request.intent, &request.limits),
             RiskDecision::Rejected(RejectReason::StaleMarketData)
@@ -492,7 +491,9 @@ mod tests {
         let response: RiskCheckResponseV1 =
             serde_json::from_str(RESPONSE_FIXTURE).expect("v1 response fixture must parse");
         assert!(!response.approved);
-        response.validate_contract().expect("v1 response must validate");
+        response
+            .validate_contract()
+            .expect("v1 response must validate");
         let actual = serde_json::to_value(response).expect("v1 response must serialize");
         let expected: serde_json::Value =
             serde_json::from_str(RESPONSE_FIXTURE).expect("v1 JSON must be valid");
@@ -504,7 +505,9 @@ mod tests {
         let request: RiskCheckRequestV2 =
             serde_json::from_str(REQUEST_V2_FIXTURE).expect("v2 request fixture must parse");
         assert_eq!(request.schema_version, 2);
-        request.validate_contract().expect("v2 request must validate");
+        request
+            .validate_contract()
+            .expect("v2 request must validate");
         assert_eq!(
             validate_v2(&request.intent, &request.limits),
             RiskDecision::Rejected(RejectReason::StaleMarketData)
@@ -517,7 +520,9 @@ mod tests {
         let response: RiskCheckResponseV2 =
             serde_json::from_str(RESPONSE_V2_FIXTURE).expect("v2 response fixture must parse");
         assert_eq!(response.reject_reason, Some(RejectReason::StaleMarketData));
-        response.validate_contract().expect("v2 response must validate");
+        response
+            .validate_contract()
+            .expect("v2 response must validate");
         let actual = serde_json::to_value(response).expect("v2 response must serialize");
         let expected: serde_json::Value =
             serde_json::from_str(RESPONSE_V2_FIXTURE).expect("v2 JSON must be valid");
