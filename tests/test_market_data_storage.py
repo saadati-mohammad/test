@@ -86,9 +86,5 @@ def test_sqlite_validates_quality_report_owner(tmp_path) -> None:
 
     with MarketDataStore(tmp_path / "market.sqlite3") as store:
         assert wrong.observation.observation_id != report.observation_id
-        try:
+        with pytest.raises(StorageError, match="does not belong"):
             store.insert(wrong, report)
-        except Exception as exc:
-            assert "does not belong" in str(exc)
-        else:
-            raise AssertionError("mismatched quality report must be rejected")
