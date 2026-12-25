@@ -45,7 +45,10 @@ pub fn validate(intent: &OrderIntent, limits: &RiskLimits) -> RiskDecision {
         limits.max_slippage_bps,
     ];
 
-    if values.iter().any(|value| !value.is_finite() || *value < 0.0) {
+    if values
+        .iter()
+        .any(|value| !value.is_finite() || *value < 0.0)
+    {
         return RiskDecision::Rejected(RejectReason::InvalidInput);
     }
     if intent.notional > limits.max_order_notional {
