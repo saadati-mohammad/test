@@ -393,6 +393,7 @@ mod tests {
     fn rejects_v2_asset_exposure_limit() {
         let mut order = intent_v2();
         order.proposed_asset_exposure = 251.0;
+        order.proposed_total_exposure = 300.0;
         assert_v2_rejected(order, RejectReason::AssetExposureExceeded);
     }
 
