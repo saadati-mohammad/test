@@ -80,8 +80,11 @@ async def test_fetch_pool_normalizes_base_native_usdc_pair() -> None:
 
     adapter = make_adapter(_handler)
     async with adapter._client:
-        observation = await adapter.fetch_pool(POOL)
+        envelope = await adapter.fetch_pool(POOL)
 
+    assert envelope.raw_payload_sha256
+    assert envelope.raw_payload_json.startswith("{")
+    observation = envelope.observation
     assert observation.chain_id == 8453
     assert observation.venue_id == "fixture-dex"
     assert observation.quote_token_address.lower() == NATIVE_USDC_BASE
@@ -155,8 +158,9 @@ async def test_retries_rate_limited_request_and_obeys_retry_after() -> None:
         observation = await adapter.fetch_pool(POOL)
 
     assert calls == 2
-    assert sleeps == [0]
-    assert observation.source == "dexscreener"
+    assert sleeps[0] == 0
+    assert sleeps[1] == pytest.approx(0.2, abs=0.05)
+    assert observation.observation.source == "dexscreener"
 
 
 @pytest.mark.asyncio

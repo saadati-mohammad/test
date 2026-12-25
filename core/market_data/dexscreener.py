@@ -9,6 +9,7 @@ local pacing, which is intentionally conservative.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import re
 import time
 from datetime import UTC
@@ -22,6 +23,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from core.contracts.v1 import MarketObservation
+from core.market_data.provider import MarketDataEnvelope
 
 BASE_CHAIN_ID = 8453
 BASE_CHAIN_SLUG = "base"
@@ -175,7 +177,7 @@ class DexScreenerBaseAdapter:
                 now = self._monotonic()
             self._next_request_at = max(now, self._next_request_at) + self._minimum_interval
 
-    async def _get_json(self, path: str) -> dict[str, Any]:
+    async def _get_json(self, path: str) -> tuple[dict[str, Any], str, str]:
         for attempt in range(self.max_retries + 1):
             await self._throttle()
             try:
@@ -190,7 +192,7 @@ class DexScreenerBaseAdapter:
                 if attempt >= self.max_retries:
                     raise ProviderUnavailable("DEX Screener rate limit persisted after retries")
                 requested = _retry_after_seconds(
-                    response.headers.get("Retry-After"), self._monotonic()
+                    response.headers.get("Retry-After"), time.time()
                 )
                 delay = requested if requested is not None else 0.5 * (2**attempt)
                 await self._sleep(min(delay, self.max_retry_after_seconds))
@@ -209,22 +211,26 @@ class DexScreenerBaseAdapter:
                     f"DEX Screener returned non-retryable HTTP {response.status_code}"
                 )
 
+            raw_body = response.text
+            if not isinstance(raw_body, str) or not raw_body:
+                raise ProviderPayloadError("DEX Screener returned an empty response body")
             try:
                 payload = response.json()
             except ValueError as exc:
                 raise ProviderPayloadError("DEX Screener response was not valid JSON") from exc
             if not isinstance(payload, dict):
                 raise ProviderPayloadError("DEX Screener response must be a JSON object")
-            return payload
+            digest = hashlib.sha256(response.content).hexdigest()
+            return payload, raw_body, digest
 
         raise ProviderUnavailable("DEX Screener request exhausted retries")
 
-    async def fetch_pool(self, pool_address: str) -> MarketObservation:
+    async def fetch_pool(self, pool_address: str) -> MarketDataEnvelope:
         """Fetch the current public observation for one allowlisted Base pool."""
         if not _ADDRESS_RE.fullmatch(pool_address):
             raise ValueError("pool_address must be a 20-byte EVM address")
 
-        payload = await self._get_json(
+        payload, raw_payload_json, raw_payload_sha256 = await self._get_json(
             f"/latest/dex/pairs/{BASE_CHAIN_SLUG}/{pool_address}"
         )
         try:
@@ -277,7 +283,7 @@ class DexScreenerBaseAdapter:
         if pool_created_at is not None and pool_created_at <= 0:
             pool_created_at = None
 
-        return MarketObservation(
+        observation = MarketObservation(
             observation_id=uuid4(),
             chain_id=BASE_CHAIN_ID,
             venue_id=pair.dex_id,
@@ -297,4 +303,9 @@ class DexScreenerBaseAdapter:
             liquidity_usd=liquidity_usd,
             source=self.source_name,
             provider_url=pair.url,
+        )
+        return MarketDataEnvelope(
+            observation=observation,
+            raw_payload_json=raw_payload_json,
+            raw_payload_sha256=raw_payload_sha256,
         )

@@ -41,3 +41,12 @@ Provider data is untrusted external input. Missing, invalid, non-finite, stale, 
 The free public endpoint is suitable for early research and conservative polling, not a production availability guarantee. Provider coverage, response caching, and update cadence may change. The public Base RPC is also free and rate-limited; Base documentation says it is best-effort and not suitable for production applications. The system must expose provider health and data age, and must have a second provider adapter before any live pilot.
 
 No paid data or RPC subscription is provisioned.
+
+
+## Audit persistence and trading eligibility
+
+The adapter returns a `MarketDataEnvelope` containing the normalized observation, exact raw JSON response, and SHA-256 digest. The local SQLite repository stores both raw and normalized forms, source metadata, timestamps, quality outcomes, and an eligibility bit. Inserts are idempotent by observation ID; indexes support time-ordered pool history.
+
+Storage validity and trading eligibility are separate. DEX Screener does not provide a trustworthy timestamp for the exact snapshot in the pair response. The adapter therefore leaves `source_timestamp_ms` null. The default quality gate marks that observation **research-only**, not eligible for strategy-to-order flow, even if its local retrieval is recent and its displayed liquidity is high. That is a deliberate fail-closed restriction, not a bug. A second source with verifiable source timestamps or on-chain event/block timestamps is required before live-data paper signals can be considered fresh for execution simulation.
+
+Quality checks also reject future/too-old receipts, future/stale provider timestamps, quote-token contracts outside the allowlist, and pools below the configured liquidity threshold. Raw observations remain available for forensic review and research.
