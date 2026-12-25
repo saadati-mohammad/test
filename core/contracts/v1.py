@@ -326,6 +326,58 @@ class RiskCheckResponseV1(ContractModel):
 
 
 
+class RiskEngineIntentV2(ContractModel):
+    notional: Annotated[float, Field(gt=0, allow_inf_nan=False)]
+    proposed_asset_exposure: NonNegativeFloat
+    proposed_total_exposure: NonNegativeFloat
+    current_daily_loss: NonNegativeFloat
+    current_drawdown_fraction: Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
+    pool_liquidity: NonNegativeFloat
+    estimated_slippage_bps: NonNegativeFloat
+    market_data_age_ms: NonNegativeInt
+
+    @model_validator(mode="after")
+    def validate_exposure_consistency(self) -> "RiskEngineIntentV2":
+        if self.proposed_total_exposure < self.proposed_asset_exposure:
+            raise ValueError("total exposure cannot be less than per-asset exposure")
+        return self
+
+
+class RiskEngineLimitsV2(ContractModel):
+    max_order_notional: Annotated[float, Field(gt=0, allow_inf_nan=False)]
+    max_asset_exposure: Annotated[float, Field(gt=0, allow_inf_nan=False)]
+    max_total_exposure: Annotated[float, Field(gt=0, allow_inf_nan=False)]
+    max_daily_loss: Annotated[float, Field(gt=0, allow_inf_nan=False)]
+    max_drawdown_fraction: Annotated[float, Field(gt=0, le=1, allow_inf_nan=False)]
+    min_pool_liquidity: NonNegativeFloat
+    max_slippage_bps: NonNegativeFloat
+    max_market_data_age_ms: int = Field(gt=0)
+    trading_paused: bool = False
+
+
+class RiskCheckRequestV2(ContractModel):
+    schema_version: Literal[2] = 2
+    request_id: NonEmptyString
+    intent: RiskEngineIntentV2
+    limits: RiskEngineLimitsV2
+
+
+class RiskCheckResponseV2(ContractModel):
+    schema_version: Literal[2] = 2
+    request_id: NonEmptyString
+    approved: bool
+    reject_reason: RejectReason | None = None
+    evaluated_at_ms: TimestampMs
+
+    @model_validator(mode="after")
+    def validate_reason(self) -> "RiskCheckResponseV2":
+        if self.approved and self.reject_reason is not None:
+            raise ValueError("approved response cannot include reject_reason")
+        if not self.approved and self.reject_reason is None:
+            raise ValueError("rejected response requires reject_reason")
+        return self
+
+
 class OhlcvCandle(ContractModel):
     """One immutable, source-timestamped OHLCV bucket in quote-token units."""
 

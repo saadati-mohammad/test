@@ -49,7 +49,7 @@ def test_shared_risk_request_fixture_validates() -> None:
 
     assert request.schema_version == 1
     assert request.request_id == "risk-check-fixture-001"
-    assert request.intent.market_data_age_ms == 100
+    assert request.intent.market_data_age_ms == 3000
     assert request.limits.max_order_notional == 100.0
 
 

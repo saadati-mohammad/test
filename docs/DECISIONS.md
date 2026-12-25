@@ -37,3 +37,9 @@ Python domain models use immutable Pydantic v2 models under `core/contracts/v1.p
 - Initial paper operation is local-only. Cloud deployment remains a later, free-tier feasibility decision.
 
 These numeric assumptions are configurable and may be revised before the first paper run when actual Base data quality, pool liquidity, and execution-cost measurements are available. They are not claims of profitability and must never be copied into an automatic live-trading configuration. Live trading remains disabled and requires a separate approval and security review.
+
+
+## ADR-007: Full MVP risk gate contract V2
+**Status:** Accepted.
+
+Keep the minimal V1 contract available for compatibility, but use V2 for full MVP risk checks. V2 explicitly carries projected per-asset and total exposure, current daily loss, current drawdown, pool liquidity, market-data age, and pause state. Python reference and Rust validator must use identical field semantics and deterministic rejection priority. Invalid numeric inputs or invalid risk configuration fail closed as `invalid_input`. No risk rule may be bypassed by strategy code.

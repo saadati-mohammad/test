@@ -34,3 +34,10 @@ The canonical Python definitions for contract version 1 live in `core/contracts/
 ## Security and execution
 
 MVP order intents are paper-only. `ExecutionEvent.paper_mode` is a literal true field; no contract provides private-key, signer, transaction construction, or broadcast fields. Strategy output is not authorization. Every proposal must pass the independent Rust risk engine before paper execution.
+
+
+## Risk gate contract version 2
+
+The V1 risk contract remains readable for compatibility but is not sufficient for the MVP policy. V2 request and response models live alongside V1 and carry a separate schema version. V2 includes projected total exposure, current daily loss, current drawdown, pool liquidity, pause state, and all policy limits. Python reference tests and Rust tests share the same request/response JSON fixtures under `contracts/v2/fixtures/`.
+
+V2 validation rejects invalid/non-finite values and invalid limit configuration before evaluating policy. Rejection priority is deterministic: invalid input/configuration, manual pause, stale market data, order limit, per-asset exposure, total exposure, daily loss, drawdown, pool liquidity, and slippage.
