@@ -11,10 +11,11 @@ from __future__ import annotations
 import asyncio
 import re
 import time
-from datetime import datetime, timezone
+from datetime import UTC
 from decimal import Decimal, InvalidOperation
 from email.utils import parsedate_to_datetime
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 from uuid import uuid4
 
 import httpx
@@ -101,7 +102,7 @@ def _retry_after_seconds(value: str | None, now: float) -> float | None:
         try:
             parsed = parsedate_to_datetime(value)
             if parsed.tzinfo is None:
-                parsed = parsed.replace(tzinfo=timezone.utc)
+                parsed = parsed.replace(tzinfo=UTC)
             return max(0.0, parsed.timestamp() - now)
         except (TypeError, ValueError, OverflowError):
             return None
@@ -155,7 +156,7 @@ class DexScreenerBaseAdapter:
             follow_redirects=True,
         )
 
-    async def __aenter__(self) -> "DexScreenerBaseAdapter":
+    async def __aenter__(self) -> DexScreenerBaseAdapter:
         return self
 
     async def __aexit__(self, *_: object) -> None:
@@ -229,7 +230,9 @@ class DexScreenerBaseAdapter:
         try:
             response = _PairsResponse.model_validate(payload)
         except ValidationError as exc:
-            raise ProviderPayloadError("DEX Screener pair response failed schema validation") from exc
+            raise ProviderPayloadError(
+                "DEX Screener pair response failed schema validation"
+            ) from exc
 
         matches = [
             pair
