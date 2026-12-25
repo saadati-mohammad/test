@@ -323,3 +323,54 @@ class RiskCheckResponseV1(ContractModel):
         if not self.approved and self.reject_reason is None:
             raise ValueError("rejected response requires reject_reason")
         return self
+
+
+
+class OhlcvCandle(ContractModel):
+    """One immutable, source-timestamped OHLCV bucket in quote-token units."""
+
+    schema_version: Literal[1] = 1
+    candle_id: UUID
+    chain_id: int = Field(gt=0)
+    pool_address: Address
+    base_token_address: Address
+    quote_token_address: Address
+    timeframe: Literal["minute", "hour", "day"]
+    aggregate: int = Field(gt=0)
+    interval_seconds: int = Field(gt=0)
+    bucket_start_ms: TimestampMs
+    open_quote_per_base: DecimalText
+    high_quote_per_base: DecimalText
+    low_quote_per_base: DecimalText
+    close_quote_per_base: DecimalText
+    volume_quote: DecimalText
+    source: NonEmptyString
+    fetched_at_ms: TimestampMs
+
+    @model_validator(mode="after")
+    def validate_ohlcv_candle(self) -> "OhlcvCandle":
+        aggregates = {"minute": {1, 5, 15}, "hour": {1, 4, 12}, "day": {1}}
+        seconds = {"minute": 60, "hour": 3600, "day": 86400}
+        if self.aggregate not in aggregates[self.timeframe]:
+            raise ValueError("aggregate is unsupported for the selected timeframe")
+        interval = seconds[self.timeframe] * self.aggregate
+        if self.interval_seconds != interval:
+            raise ValueError("interval_seconds does not match timeframe and aggregate")
+        if self.bucket_start_ms % (interval * 1000) != 0:
+            raise ValueError("bucket_start_ms must align to the candle interval")
+
+        prices = [
+            _decimal(self.open_quote_per_base),
+            _decimal(self.high_quote_per_base),
+            _decimal(self.low_quote_per_base),
+            _decimal(self.close_quote_per_base),
+        ]
+        if any(price <= 0 for price in prices):
+            raise ValueError("OHLC prices must be greater than zero")
+        if prices[1] < max(prices) or prices[2] > min(prices):
+            raise ValueError("OHLC high/low envelope is invalid")
+        if _decimal(self.volume_quote) < 0:
+            raise ValueError("volume_quote cannot be negative")
+        if self.base_token_address.lower() == self.quote_token_address.lower():
+            raise ValueError("base and quote token addresses must be different")
+        return self
