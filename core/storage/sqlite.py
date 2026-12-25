@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
+from uuid import NAMESPACE_URL, uuid5
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from core.contracts.v1 import MarketObservation
-from core.market_data.provider import MarketDataEnvelope
+from core.contracts.v1 import MarketObservation, OhlcvCandle
+from core.market_data.provider import MarketDataEnvelope, OhlcvBatch
 from core.market_data.quality import MarketDataQualityReport
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 class StorageError(RuntimeError):
@@ -76,6 +78,43 @@ class MarketDataStore:
                     eligible_for_trading INTEGER NOT NULL CHECK (eligible_for_trading IN (0, 1))
                 );
 
+                CREATE TABLE IF NOT EXISTS ohlcv_batches (
+                    batch_id TEXT PRIMARY KEY,
+                    chain_id INTEGER NOT NULL CHECK (chain_id > 0),
+                    pool_address TEXT NOT NULL,
+                    base_token_address TEXT NOT NULL,
+                    quote_token_address TEXT NOT NULL,
+                    timeframe TEXT NOT NULL CHECK (timeframe IN ('minute', 'hour', 'day')),
+                    aggregate INTEGER NOT NULL CHECK (aggregate > 0),
+                    fetched_at_ms INTEGER NOT NULL CHECK (fetched_at_ms > 0),
+                    raw_payload_json TEXT NOT NULL CHECK (json_valid(raw_payload_json)),
+                    raw_payload_sha256 TEXT NOT NULL CHECK (length(raw_payload_sha256) = 64),
+                    candle_count INTEGER NOT NULL CHECK (candle_count > 0)
+                );
+
+                CREATE TABLE IF NOT EXISTS ohlcv_candles (
+                    candle_snapshot_id TEXT PRIMARY KEY,
+                    batch_id TEXT NOT NULL REFERENCES ohlcv_batches(batch_id) ON DELETE RESTRICT,
+                    candle_id TEXT NOT NULL,
+                    chain_id INTEGER NOT NULL CHECK (chain_id > 0),
+                    pool_address TEXT NOT NULL,
+                    timeframe TEXT NOT NULL CHECK (timeframe IN ('minute', 'hour', 'day')),
+                    aggregate INTEGER NOT NULL CHECK (aggregate > 0),
+                    bucket_start_ms INTEGER NOT NULL CHECK (bucket_start_ms > 0),
+                    interval_seconds INTEGER NOT NULL CHECK (interval_seconds > 0),
+                    fetched_at_ms INTEGER NOT NULL CHECK (fetched_at_ms > 0),
+                    candle_json TEXT NOT NULL CHECK (json_valid(candle_json)),
+                    UNIQUE(batch_id, candle_id)
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_ohlcv_candles_history
+                    ON ohlcv_candles (
+                        chain_id, pool_address, timeframe, aggregate,
+                        bucket_start_ms ASC, fetched_at_ms DESC
+                    );
+                CREATE INDEX IF NOT EXISTS idx_ohlcv_batches_pool_time
+                    ON ohlcv_batches (chain_id, pool_address, fetched_at_ms DESC);
+
                 CREATE INDEX IF NOT EXISTS idx_market_observations_pool_time
                     ON market_observations (chain_id, pool_address, received_at_ms DESC);
                 CREATE INDEX IF NOT EXISTS idx_market_observations_source_time
@@ -83,7 +122,7 @@ class MarketDataStore:
                 CREATE INDEX IF NOT EXISTS idx_market_observations_tradable
                     ON market_observations (eligible_for_trading, received_at_ms DESC);
 
-                PRAGMA user_version = 1;
+                PRAGMA user_version = 2;
                 COMMIT;
                 """
             )
@@ -182,6 +221,181 @@ class MarketDataStore:
                 )
             )
         return results
+
+
+
+    def insert_ohlcv_batch(self, batch: OhlcvBatch) -> bool:
+        """Append one raw OHLCV response and its normalized candle snapshots.
+
+        A repeated identical batch is idempotent. New provider responses are
+        retained as new snapshots so revisions to recently-closed candles do
+        not overwrite the exact data used by an earlier backtest.
+        """
+        if not batch.candles:
+            raise StorageError("OHLCV batch must contain at least one candle")
+        raw_bytes = batch.raw_payload_json.encode("utf-8")
+        digest = hashlib.sha256(raw_bytes).hexdigest()
+        if digest != batch.raw_payload_sha256.lower():
+            raise StorageError("raw OHLCV payload digest does not match its content")
+
+        expected = {
+            "chain_id": batch.chain_id,
+            "pool_address": batch.pool_address.lower(),
+            "base_token_address": batch.base_token_address.lower(),
+            "quote_token_address": batch.quote_token_address.lower(),
+            "timeframe": batch.timeframe,
+            "aggregate": batch.aggregate,
+            "fetched_at_ms": batch.fetched_at_ms,
+        }
+        seen_ids: set[str] = set()
+        for candle in batch.candles:
+            actual = {
+                "chain_id": candle.chain_id,
+                "pool_address": candle.pool_address.lower(),
+                "base_token_address": candle.base_token_address.lower(),
+                "quote_token_address": candle.quote_token_address.lower(),
+                "timeframe": candle.timeframe,
+                "aggregate": candle.aggregate,
+                "fetched_at_ms": candle.fetched_at_ms,
+            }
+            if actual != expected:
+                raise StorageError("OHLCV candle metadata does not match its batch")
+            candle_id = str(candle.candle_id)
+            if candle_id in seen_ids:
+                raise StorageError("OHLCV batch contains duplicate candle IDs")
+            seen_ids.add(candle_id)
+
+        batch_id = str(
+            uuid5(
+                NAMESPACE_URL,
+                f"{batch.chain_id}:{batch.pool_address.lower()}:{batch.timeframe}:"
+                f"{batch.aggregate}:{batch.fetched_at_ms}:{digest}",
+            )
+        )
+        try:
+            self._connection.execute("BEGIN IMMEDIATE")
+            cursor = self._connection.execute(
+                """
+                INSERT INTO ohlcv_batches (
+                    batch_id, chain_id, pool_address, base_token_address,
+                    quote_token_address, timeframe, aggregate, fetched_at_ms,
+                    raw_payload_json, raw_payload_sha256, candle_count
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(batch_id) DO NOTHING
+                """,
+                (
+                    batch_id,
+                    batch.chain_id,
+                    batch.pool_address.lower(),
+                    batch.base_token_address.lower(),
+                    batch.quote_token_address.lower(),
+                    batch.timeframe,
+                    batch.aggregate,
+                    batch.fetched_at_ms,
+                    batch.raw_payload_json,
+                    digest,
+                    len(batch.candles),
+                ),
+            )
+            if cursor.rowcount == 0:
+                self._connection.rollback()
+                return False
+
+            for candle in batch.candles:
+                snapshot_id = str(uuid5(NAMESPACE_URL, f"{batch_id}:{candle.candle_id}"))
+                self._connection.execute(
+                    """
+                    INSERT INTO ohlcv_candles (
+                        candle_snapshot_id, batch_id, candle_id, chain_id,
+                        pool_address, timeframe, aggregate, bucket_start_ms,
+                        interval_seconds, fetched_at_ms, candle_json
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        snapshot_id,
+                        batch_id,
+                        str(candle.candle_id),
+                        candle.chain_id,
+                        candle.pool_address.lower(),
+                        candle.timeframe,
+                        candle.aggregate,
+                        candle.bucket_start_ms,
+                        candle.interval_seconds,
+                        batch.fetched_at_ms,
+                        candle.model_dump_json(),
+                    ),
+                )
+            self._connection.commit()
+        except sqlite3.Error as exc:
+            self._connection.rollback()
+            raise StorageError("failed to persist OHLCV batch") from exc
+        return True
+
+    def latest_candles_for_pool(
+        self,
+        *,
+        chain_id: int,
+        pool_address: str,
+        timeframe: str,
+        aggregate: int,
+        as_of_ms: int,
+        limit: int = 1000,
+    ) -> list[OhlcvCandle]:
+        """Return the latest version of each fully closed candle, oldest first."""
+        if chain_id <= 0 or aggregate <= 0 or as_of_ms <= 0:
+            raise ValueError("chain_id, aggregate, and as_of_ms must be positive")
+        if timeframe not in {"minute", "hour", "day"}:
+            raise ValueError("unsupported OHLCV timeframe")
+        if len(pool_address) != 42 or not pool_address.startswith("0x"):
+            raise ValueError("pool_address must be an EVM address")
+        if not 1 <= limit <= 10_000:
+            raise ValueError("limit must be between 1 and 10000")
+
+        rows = self._connection.execute(
+            """
+            SELECT candle_json
+            FROM (
+                SELECT
+                    candle_json,
+                    bucket_start_ms,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY candle_id
+                        ORDER BY fetched_at_ms DESC, candle_snapshot_id DESC
+                    ) AS version_rank
+                FROM ohlcv_candles
+                WHERE chain_id = ?
+                  AND pool_address = ?
+                  AND timeframe = ?
+                  AND aggregate = ?
+                  AND bucket_start_ms + interval_seconds * 1000 <= ?
+            )
+            WHERE version_rank = 1
+            ORDER BY bucket_start_ms DESC
+            LIMIT ?
+            """,
+            (
+                chain_id,
+                pool_address.lower(),
+                timeframe,
+                aggregate,
+                as_of_ms,
+                limit,
+            ),
+        ).fetchall()
+
+        candles: list[OhlcvCandle] = []
+        for row in rows:
+            try:
+                candles.append(OhlcvCandle.model_validate_json(row["candle_json"]))
+            except ValueError as exc:
+                raise StorageError("stored OHLCV candle failed integrity validation") from exc
+        return candles
+
+    def count_ohlcv_batches(self) -> int:
+        row = self._connection.execute(
+            "SELECT COUNT(*) AS count FROM ohlcv_batches"
+        ).fetchone()
+        return int(row["count"])
 
     def count(self) -> int:
         row = self._connection.execute(
