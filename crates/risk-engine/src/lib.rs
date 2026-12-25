@@ -32,8 +32,6 @@ pub struct OrderIntent {
     pub proposed_asset_exposure: f64,
     pub estimated_slippage_bps: f64,
     pub market_data_age_ms: u64,
-    #[serde(default)]
-    pub reduce_only: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -129,6 +127,8 @@ pub struct RiskEngineIntentV2 {
     pub pool_liquidity: f64,
     pub estimated_slippage_bps: f64,
     pub market_data_age_ms: u64,
+    #[serde(default)]
+    pub reduce_only: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
