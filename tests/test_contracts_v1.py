@@ -64,7 +64,9 @@ def test_shared_risk_response_fixture_validates() -> None:
 def test_risk_check_contract_rejects_unknown_version() -> None:
     raw = (FIXTURES / "risk-check-request.json").read_text(encoding="utf-8")
     with pytest.raises(ValidationError):
-        RiskCheckRequestV1.model_validate_json(raw.replace('"schema_version": 1', '"schema_version": 2'))
+        RiskCheckRequestV1.model_validate_json(
+            raw.replace('"schema_version": 1', '"schema_version": 2')
+        )
 
 
 def test_contract_models_reject_unknown_fields() -> None:

@@ -203,7 +203,9 @@ mod tests {
             serde_json::from_str(REQUEST_FIXTURE).expect("request fixture must parse");
         assert_eq!(request.schema_version, 1);
         assert_eq!(request.request_id, "risk-check-fixture-001");
-        request.validate_contract().expect("request contract must validate");
+        request
+            .validate_contract()
+            .expect("request contract must validate");
         assert_eq!(
             validate(&request.intent, &request.limits),
             RiskDecision::Approved
@@ -221,10 +223,7 @@ mod tests {
         assert_eq!(response.schema_version, 1);
         assert_eq!(response.request_id, "risk-check-fixture-001");
         assert!(!response.approved);
-        assert_eq!(
-            response.reject_reason,
-            Some(RejectReason::StaleMarketData)
-        );
+        assert_eq!(response.reject_reason, Some(RejectReason::StaleMarketData));
         response
             .validate_contract()
             .expect("response contract must validate");
