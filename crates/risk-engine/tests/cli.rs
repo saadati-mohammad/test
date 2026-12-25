@@ -28,7 +28,7 @@ fn cli_returns_versioned_decision_for_shared_fixture() {
         serde_json::from_slice(&output.stdout).expect("stdout must contain JSON only");
     assert_eq!(response["schema_version"], 2);
     assert_eq!(response["request_id"], "risk-check-v2-fixture-001");
-    assert_eq!(response["approved"], false);
+    assert!(!response["approved"].as_bool().unwrap_or(true));
     assert_eq!(response["reject_reason"], "stale_market_data");
     assert!(response["evaluated_at_ms"].as_u64().unwrap_or_default() > 0);
     assert!(output.stderr.is_empty());
@@ -36,8 +36,7 @@ fn cli_returns_versioned_decision_for_shared_fixture() {
 
 #[test]
 fn cli_rejects_malformed_or_unsupported_contract() {
-    let unsupported =
-        REQUEST_FIXTURE.replace("\"schema_version\": 2", "\"schema_version\": 3");
+    let unsupported = REQUEST_FIXTURE.replace("\"schema_version\": 2", "\"schema_version\": 3");
     let output = run_cli(&unsupported);
     assert!(!output.status.success());
     assert!(output.stdout.is_empty());
