@@ -389,6 +389,7 @@ class MarketDataStore:
                 candles.append(OhlcvCandle.model_validate_json(row["candle_json"]))
             except ValueError as exc:
                 raise StorageError("stored OHLCV candle failed integrity validation") from exc
+        candles.sort(key=lambda candle: candle.bucket_start_ms)
         return candles
 
     def count_ohlcv_batches(self) -> int:

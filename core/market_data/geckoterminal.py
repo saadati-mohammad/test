@@ -144,7 +144,14 @@ class GeckoTerminalOhlcvAdapter:
         for attempt in range(self.max_retries + 1):
             await self._throttle()
             try:
-                response = await self._client.get(path, params=params)
+                response = await self._client.get(
+                    path,
+                    params=params,
+                    headers={
+                        "Accept": f"application/json;version={API_VERSION}",
+                        "User-Agent": "crypto-trading-agent/0.1",
+                    },
+                )
             except httpx.TransportError as exc:
                 if attempt >= self.max_retries:
                     raise GeckoTerminalUnavailable("GeckoTerminal transport failed") from exc
