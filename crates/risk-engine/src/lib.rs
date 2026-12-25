@@ -212,7 +212,7 @@ mod tests {
         );
 
         let actual = serde_json::to_value(request).expect("request must serialize");
-        let expected = serde_json::from_str(REQUEST_FIXTURE).expect("fixture must be valid JSON");
+        let expected: serde_json::Value = serde_json::from_str(REQUEST_FIXTURE).expect("fixture must be valid JSON");
         assert_eq!(actual, expected);
     }
 
@@ -229,7 +229,7 @@ mod tests {
             .expect("response contract must validate");
 
         let actual = serde_json::to_value(response).expect("response must serialize");
-        let expected = serde_json::from_str(RESPONSE_FIXTURE).expect("fixture must be valid JSON");
+        let expected: serde_json::Value = serde_json::from_str(RESPONSE_FIXTURE).expect("fixture must be valid JSON");
         assert_eq!(actual, expected);
     }
 
