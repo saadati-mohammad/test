@@ -24,4 +24,7 @@ rust-lint:
 rust-test:
 	cargo test --workspace
 
-check: lint typecheck test rust-format rust-lint rust-test
+rust-build:
+	cargo build --release -p risk-engine
+
+check: lint typecheck test rust-format rust-lint rust-test rust-build
