@@ -9,9 +9,9 @@ import pytest
 
 from core.contracts.v1 import RiskCheckRequestV2, RiskCheckResponseV2
 from core.risk_reference import (
+    RejectReason,
     RiskEngineIntentV2,
     RiskEngineLimitsV2,
-    RejectReason,
     validate_v2,
 )
 

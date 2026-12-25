@@ -526,7 +526,7 @@ mod tests {
 
     #[test]
     fn rejects_unsupported_v2_schema_version() {
-        let request = REQUEST_V2_FIXTURE.replace(""schema_version": 2", ""schema_version": 3");
+        let request = REQUEST_V2_FIXTURE.replace("\"schema_version\": 2", "\"schema_version\": 3");
         assert!(serde_json::from_str::<RiskCheckRequestV2>(&request).is_err());
     }
 }
