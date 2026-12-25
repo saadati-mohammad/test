@@ -90,13 +90,21 @@ class MarketObservation(ContractModel):
     pool_address: Address
     base_token_address: Address
     quote_token_address: Address
+    base_token_symbol: NonEmptyString | None = None
+    quote_token_symbol: NonEmptyString | None = None
     observed_at_ms: TimestampMs
     received_at_ms: TimestampMs
+    source_timestamp_ms: TimestampMs | None = None
+    pool_created_at_ms: TimestampMs | None = None
     price_quote_per_base: DecimalText
-    volume_24h_quote: DecimalText
-    liquidity_quote: DecimalText
+    price_usd: DecimalText | None = None
+    volume_24h_quote: DecimalText | None = None
+    volume_24h_usd: DecimalText | None = None
+    liquidity_quote: DecimalText | None = None
+    liquidity_usd: DecimalText | None = None
     source: NonEmptyString
     source_sequence: NonNegativeInt | None = None
+    provider_url: str | None = None
 
     @field_validator("price_quote_per_base")
     @classmethod
@@ -105,12 +113,31 @@ class MarketObservation(ContractModel):
             raise ValueError("price_quote_per_base must be greater than zero")
         return value
 
+    @field_validator(
+        "price_usd",
+        "volume_24h_quote",
+        "volume_24h_usd",
+        "liquidity_quote",
+        "liquidity_usd",
+    )
+    @classmethod
+    def validate_optional_non_negative_amount(cls, value: str | None) -> str | None:
+        if value is not None and _decimal(value) < 0:
+            raise ValueError("market amounts must be non-negative")
+        return value
+
     @model_validator(mode="after")
     def validate_observation(self) -> "MarketObservation":
         if self.base_token_address.lower() == self.quote_token_address.lower():
             raise ValueError("base and quote token addresses must be different")
         if self.received_at_ms < self.observed_at_ms:
             raise ValueError("received_at_ms cannot precede observed_at_ms")
+        if self.source_timestamp_ms is not None and self.source_timestamp_ms > self.received_at_ms:
+            raise ValueError("source_timestamp_ms cannot be later than receipt")
+        if self.volume_24h_quote is None and self.volume_24h_usd is None:
+            raise ValueError("at least one 24-hour volume measure is required")
+        if self.liquidity_quote is None and self.liquidity_usd is None:
+            raise ValueError("at least one liquidity measure is required")
         return self
 
 
