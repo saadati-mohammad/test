@@ -14,6 +14,7 @@ The GitHub repository is the durable source of truth for scope, progress, decisi
 - [Product requirements](docs/product/REQUIREMENTS.md)
 - [Architecture](docs/architecture/OVERVIEW.md)
 - [Architecture decisions](docs/DECISIONS.md)
+- [Domain contracts](docs/CONTRACTS.md)
 - [Developer setup and quality gates](docs/DEVELOPMENT.md)
 
 ## Principles
@@ -44,8 +45,9 @@ No wallet connection, transaction signing, leverage, or live trading in the MVP.
 - `apps/api/` — FastAPI operator API boundary
 - `apps/worker/` — long-running ingestion and paper orchestration boundary
 - `apps/dashboard/` — browser operator UI boundary (Playwright E2E is planned here)
-- `core/` — Python domain logic and risk reference
+- `core/` — Python domain logic, risk reference, and versioned contracts
 - `crates/risk-engine/` — Rust risk validation core
+- `contracts/v1/` — shared cross-language JSON fixtures
 - `backtesting/` — historical simulation package
 - `paper_trading/` — virtual portfolio and order ledger package
 - `tests/` — unit, integration, and browser-toolchain tests
