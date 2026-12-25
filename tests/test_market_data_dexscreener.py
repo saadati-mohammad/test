@@ -155,12 +155,12 @@ async def test_retries_rate_limited_request_and_obeys_retry_after() -> None:
 
     adapter = make_adapter(_handler, sleep=_sleep)
     async with adapter._client:
-        observation = await adapter.fetch_pool(POOL)
+        envelope = await adapter.fetch_pool(POOL)
 
     assert calls == 2
     assert sleeps[0] == 0
     assert sleeps[1] == pytest.approx(0.2, abs=0.05)
-    assert observation.observation.source == "dexscreener"
+    assert envelope.observation.source == "dexscreener"
 
 
 @pytest.mark.asyncio

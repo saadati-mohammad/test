@@ -1,9 +1,9 @@
 """Explicit data-quality checks; valid storage does not imply tradability."""
 
-from dataclasses import asdict, dataclass
+from collections.abc import Callable
+from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
-from collections.abc import Callable
 
 from core.contracts.v1 import MarketObservation
 from core.market_data.dexscreener import NATIVE_USDC_BASE

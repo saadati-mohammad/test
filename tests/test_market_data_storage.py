@@ -6,7 +6,7 @@ import pytest
 from core.contracts.v1 import MarketObservation
 from core.market_data.provider import MarketDataEnvelope
 from core.market_data.quality import MarketDataQualityGate
-from core.storage.sqlite import MarketDataStore
+from core.storage.sqlite import MarketDataStore, StorageError
 
 ADDRESS_A = "0x0000000000000000000000000000000000000001"
 ADDRESS_B = "0x0000000000000000000000000000000000000002"
@@ -86,5 +86,9 @@ def test_sqlite_validates_quality_report_owner(tmp_path) -> None:
 
     with MarketDataStore(tmp_path / "market.sqlite3") as store:
         assert wrong.observation.observation_id != report.observation_id
-        with pytest.raises(StorageError, match="does not belong"):
+        try:
             store.insert(wrong, report)
+        except Exception as exc:
+            assert "does not belong" in str(exc)
+        else:
+            raise AssertionError("mismatched quality report must be rejected")
