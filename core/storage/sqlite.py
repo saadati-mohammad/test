@@ -6,6 +6,7 @@ import hashlib
 import json
 import sqlite3
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from uuid import NAMESPACE_URL, uuid5
@@ -14,7 +15,7 @@ from core.contracts.v1 import MarketObservation, OhlcvCandle
 from core.market_data.provider import MarketDataEnvelope, OhlcvBatch
 from core.market_data.quality import MarketDataQualityReport
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 class StorageError(RuntimeError):
@@ -122,7 +123,54 @@ class MarketDataStore:
                 CREATE INDEX IF NOT EXISTS idx_market_observations_tradable
                     ON market_observations (eligible_for_trading, received_at_ms DESC);
 
-                PRAGMA user_version = 2;
+                CREATE TABLE IF NOT EXISTS paper_accounts (
+                    account_id TEXT PRIMARY KEY,
+                    quote_currency TEXT NOT NULL CHECK (length(quote_currency) BETWEEN 2 AND 16),
+                    initial_cash_quote TEXT NOT NULL,
+                    config_hash TEXT NOT NULL CHECK (length(config_hash) = 64),
+                    created_at_ms INTEGER NOT NULL CHECK (created_at_ms > 0)
+                );
+
+                CREATE TABLE IF NOT EXISTS paper_events (
+                    account_id TEXT NOT NULL REFERENCES paper_accounts(account_id) ON DELETE RESTRICT,
+                    sequence INTEGER NOT NULL CHECK (sequence > 0),
+                    occurred_at_ms INTEGER NOT NULL CHECK (occurred_at_ms > 0),
+                    event_type TEXT NOT NULL,
+                    payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),
+                    previous_hash TEXT NOT NULL CHECK (length(previous_hash) = 64),
+                    event_hash TEXT NOT NULL CHECK (length(event_hash) = 64),
+                    PRIMARY KEY (account_id, sequence),
+                    UNIQUE (account_id, event_hash)
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_paper_events_account_time
+                    ON paper_events (account_id, occurred_at_ms, sequence);
+
+                CREATE TRIGGER IF NOT EXISTS paper_accounts_no_update
+                BEFORE UPDATE ON paper_accounts
+                BEGIN
+                    SELECT RAISE(ABORT, 'paper_accounts is immutable');
+                END;
+
+                CREATE TRIGGER IF NOT EXISTS paper_accounts_no_delete
+                BEFORE DELETE ON paper_accounts
+                BEGIN
+                    SELECT RAISE(ABORT, 'paper_accounts is immutable');
+                END;
+
+                CREATE TRIGGER IF NOT EXISTS paper_events_no_update
+                BEFORE UPDATE ON paper_events
+                BEGIN
+                    SELECT RAISE(ABORT, 'paper_events is append-only');
+                END;
+
+                CREATE TRIGGER IF NOT EXISTS paper_events_no_delete
+                BEFORE DELETE ON paper_events
+                BEGIN
+                    SELECT RAISE(ABORT, 'paper_events is append-only');
+                END;
+
+                PRAGMA user_version = 3;
                 COMMIT;
                 """
             )
@@ -391,6 +439,131 @@ class MarketDataStore:
                 raise StorageError("stored OHLCV candle failed integrity validation") from exc
         candles.sort(key=lambda candle: candle.bucket_start_ms)
         return candles
+
+
+    def create_paper_account(
+        self,
+        *,
+        account_id: str,
+        quote_currency: str,
+        initial_cash_quote: str,
+        config_hash: str,
+        created_at_ms: int,
+    ) -> dict[str, Any]:
+        cash = Decimal(initial_cash_quote)
+        if not cash.is_finite() or cash <= 0:
+            raise ValueError("initial_cash_quote must be positive and finite")
+        if (
+            not account_id or not quote_currency or len(quote_currency) > 16
+            or type(created_at_ms) is not int or created_at_ms <= 0
+        ):
+            raise ValueError("invalid paper account metadata")
+        if len(config_hash) != 64 or any(c not in "0123456789abcdef" for c in config_hash.lower()):
+            raise ValueError("config_hash must be a SHA-256 hex digest")
+        currency = quote_currency.upper()
+        payload_json = json.dumps(
+            {"quote_currency": currency, "initial_cash_quote": format(cash, "f"),
+             "config_hash": config_hash.lower()},
+            sort_keys=True, separators=(",", ":"), allow_nan=False,
+        )
+        previous_hash = "0" * 64
+        event_hash = hashlib.sha256(
+            f"{account_id}|1|{created_at_ms}|account_opened|{payload_json}|{previous_hash}".encode("utf-8")
+        ).hexdigest()
+        try:
+            self._connection.execute("BEGIN IMMEDIATE")
+            self._connection.execute(
+                """INSERT INTO paper_accounts
+                   (account_id, quote_currency, initial_cash_quote, config_hash, created_at_ms)
+                   VALUES (?, ?, ?, ?, ?)""",
+                (account_id, currency, format(cash, "f"), config_hash.lower(), created_at_ms),
+            )
+            self._connection.execute(
+                """INSERT INTO paper_events
+                   (account_id, sequence, occurred_at_ms, event_type, payload_json,
+                    previous_hash, event_hash)
+                   VALUES (?, 1, ?, 'account_opened', ?, ?, ?)""",
+                (account_id, created_at_ms, payload_json, previous_hash, event_hash),
+            )
+            self._connection.commit()
+        except sqlite3.IntegrityError as exc:
+            self._connection.rollback()
+            raise StorageError("paper account already exists or violates schema") from exc
+        except sqlite3.Error as exc:
+            self._connection.rollback()
+            raise StorageError("failed to create paper account") from exc
+        return {
+            "account_id": account_id, "sequence": 1, "occurred_at_ms": created_at_ms,
+            "event_type": "account_opened", "payload_json": payload_json,
+            "previous_hash": previous_hash, "event_hash": event_hash,
+        }
+
+    def append_paper_event(
+        self, *, account_id: str, occurred_at_ms: int, event_type: str,
+        payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        if not account_id or type(occurred_at_ms) is not int or occurred_at_ms <= 0 or not event_type:
+            raise ValueError("invalid paper event metadata")
+        payload_json = json.dumps(
+            payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False
+        )
+        if len(payload_json.encode("utf-8")) > 1_048_576:
+            raise ValueError("paper event payload exceeds 1 MiB")
+        try:
+            self._connection.execute("BEGIN IMMEDIATE")
+            if self._connection.execute(
+                "SELECT 1 FROM paper_accounts WHERE account_id = ?", (account_id,)
+            ).fetchone() is None:
+                raise StorageError("paper account does not exist")
+            latest = self._connection.execute(
+                """SELECT sequence, occurred_at_ms, event_hash FROM paper_events
+                   WHERE account_id = ? ORDER BY sequence DESC LIMIT 1""",
+                (account_id,),
+            ).fetchone()
+            if latest is None:
+                raise StorageError("paper account has no genesis event")
+            if occurred_at_ms < int(latest["occurred_at_ms"]):
+                raise StorageError("paper event timestamp cannot move backwards")
+            sequence = int(latest["sequence"]) + 1
+            previous_hash = str(latest["event_hash"])
+            event_hash = hashlib.sha256(
+                f"{account_id}|{sequence}|{occurred_at_ms}|{event_type}|{payload_json}|{previous_hash}".encode("utf-8")
+            ).hexdigest()
+            self._connection.execute(
+                """INSERT INTO paper_events
+                   (account_id, sequence, occurred_at_ms, event_type, payload_json,
+                    previous_hash, event_hash) VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (account_id, sequence, occurred_at_ms, event_type, payload_json, previous_hash, event_hash),
+            )
+            self._connection.commit()
+        except StorageError:
+            self._connection.rollback()
+            raise
+        except sqlite3.Error as exc:
+            self._connection.rollback()
+            raise StorageError("failed to append paper event") from exc
+        return {
+            "account_id": account_id, "sequence": sequence, "occurred_at_ms": occurred_at_ms,
+            "event_type": event_type, "payload_json": payload_json,
+            "previous_hash": previous_hash, "event_hash": event_hash,
+        }
+
+    def paper_account(self, account_id: str) -> dict[str, Any] | None:
+        row = self._connection.execute(
+            """SELECT account_id, quote_currency, initial_cash_quote, config_hash, created_at_ms
+               FROM paper_accounts WHERE account_id = ?""",
+            (account_id,),
+        ).fetchone()
+        return dict(row) if row is not None else None
+
+    def paper_events(self, account_id: str) -> list[dict[str, Any]]:
+        rows = self._connection.execute(
+            """SELECT account_id, sequence, occurred_at_ms, event_type, payload_json,
+                      previous_hash, event_hash
+               FROM paper_events WHERE account_id = ? ORDER BY sequence ASC""",
+            (account_id,),
+        ).fetchall()
+        return [dict(row) for row in rows]
 
     def count_ohlcv_batches(self) -> int:
         row = self._connection.execute(
