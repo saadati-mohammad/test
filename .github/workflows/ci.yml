@@ -24,6 +24,8 @@ jobs:
           ruff check --fix . || true
           ruff format .
           ruff check .
+      - name: Enforce test-source line length
+        run: python scripts/check_test_line_lengths.py
       - run: mypy core apps
       - run: python -m playwright install --with-deps chromium
       - name: Run unit and browser E2E tests

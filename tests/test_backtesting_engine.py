@@ -65,7 +65,10 @@ def test_backtest_is_deterministic_and_fills_next_open() -> None:
     assert Decimal(fill.fill_price_quote) > Decimal(fill.reference_price_quote)
     assert Decimal(fill.fee_quote) > 0
     assert Decimal(fill.gas_quote) > 0
-    assert first.to_dict()["metrics"]["total_return_fraction"] == first.metrics.total_return_fraction
+    assert (
+        first.to_dict()["metrics"]["total_return_fraction"]
+        == first.metrics.total_return_fraction
+    )
 
 
 def test_backtest_applies_sell_signal_and_tracks_realized_pnl() -> None:
