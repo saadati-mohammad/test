@@ -143,6 +143,12 @@ class BacktestMetrics:
     buy_and_hold_return_fraction: float
     max_drawdown_fraction: float
     sharpe_ratio: float | None
+    annualized_volatility: float | None
+    sortino_ratio: float | None
+    calmar_ratio: float | None
+    total_turnover_quote: str
+    average_exposure_fraction: float
+    time_in_market_fraction: float
     buy_fills: int
     sell_fills: int
     profitable_sell_fills: int
@@ -395,13 +401,54 @@ class BacktestEngine:
                 returns.append(float(equity / previous - ONE))
             previous = equity
         sharpe: float | None = None
-        if len(returns) >= 2:
+        annualized_volatility: float | None = None
+        sortino: float | None = None
+        annualized_return: float | None = None
+        if returns:
             mean = math.fsum(returns) / len(returns)
-            variance = math.fsum((value - mean) ** 2 for value in returns) / (len(returns) - 1)
-            deviation = math.sqrt(variance)
-            if deviation > 0:
-                value = mean / deviation * math.sqrt(cfg.annualization_periods)
-                sharpe = value if math.isfinite(value) else None
+            downside_variance = math.fsum(
+                min(value, 0.0) ** 2 for value in returns
+            ) / len(returns)
+            downside_deviation = math.sqrt(downside_variance)
+            if downside_deviation > 0:
+                value = mean / downside_deviation * math.sqrt(cfg.annualization_periods)
+                sortino = value if math.isfinite(value) else None
+            if len(returns) >= 2:
+                variance = math.fsum((value - mean) ** 2 for value in returns) / (len(returns) - 1)
+                deviation = math.sqrt(variance)
+                if deviation > 0:
+                    volatility = deviation * math.sqrt(cfg.annualization_periods)
+                    annualized_volatility = volatility if math.isfinite(volatility) else None
+                    value = mean / deviation * math.sqrt(cfg.annualization_periods)
+                    sharpe = value if math.isfinite(value) else None
+            if final_equity > ZERO and initial > ZERO:
+                try:
+                    cagr = math.pow(float(final_equity / initial), cfg.annualization_periods / len(returns)) - 1.0
+                    annualized_return = cagr if math.isfinite(cagr) else None
+                except (OverflowError, ValueError, ZeroDivisionError):
+                    annualized_return = None
+        calmar = (
+            annualized_return / float(portfolio.max_drawdown)
+            if annualized_return is not None and portfolio.max_drawdown > ZERO
+            else None
+        )
+        total_turnover = sum(
+            (Decimal(fill.notional_quote) for fill in fills), ZERO
+        )
+        exposure_fractions = [
+            float(Decimal(point.position_value_quote) / Decimal(point.equity_quote))
+            if Decimal(point.equity_quote) > ZERO else 0.0
+            for point in equity_curve
+        ]
+        average_exposure = (
+            math.fsum(exposure_fractions) / len(exposure_fractions)
+            if exposure_fractions else 0.0
+        )
+        time_in_market = (
+            sum(1 for point in equity_curve if Decimal(point.position_value_quote) > ZERO)
+            / len(equity_curve)
+            if equity_curve else 0.0
+        )
 
         params_json = json.dumps(
             {key: str(value) for key, value in asdict(self.strategy_parameters).items()},
@@ -420,6 +467,12 @@ class BacktestEngine:
             buy_and_hold_return_fraction=self._buy_and_hold_return(history[0], history[-1]),
             max_drawdown_fraction=float(portfolio.max_drawdown),
             sharpe_ratio=sharpe,
+            annualized_volatility=annualized_volatility,
+            sortino_ratio=sortino,
+            calmar_ratio=calmar,
+            total_turnover_quote=_money(total_turnover),
+            average_exposure_fraction=average_exposure,
+            time_in_market_fraction=time_in_market,
             buy_fills=sum(1 for fill in fills if fill.action == "buy"),
             sell_fills=len(sell_fills),
             profitable_sell_fills=len(winning),
@@ -438,7 +491,8 @@ class BacktestEngine:
             "The Python V2 risk reference mirrors the Rust policy for research replay; live/paper worker authorization uses the Rust executable.",
             "No historical MEV, exact reserve curve, transaction inclusion delay, reorg or failed transaction model is inferred.",
             "An open position is marked to the final close and is not forcibly liquidated.",
-            "Annualized Sharpe is a simple per-minute estimate and can be unstable for short or serially correlated samples.",
+            "Sharpe, Sortino, volatility and CAGR use the configured annualization periods and are unstable on short or serially correlated samples.",
+            "Buy-and-hold benchmark includes the same modeled entry and exit fee, slippage and gas assumptions.",
         ]
         if cfg.pool_liquidity_quote_assumption is None:
             assumptions.append(
@@ -642,5 +696,13 @@ class BacktestEngine:
             ONE + fee_rate
         )
         quantity = available / entry_price
-        final_value = quantity * _decimal(last.close_quote_per_base, "benchmark close")
+        exit_price = _decimal(last.close_quote_per_base, "benchmark close") * (
+            ONE - self.config.adverse_slippage_bps / BPS
+        )
+        gross_exit = quantity * exit_price
+        exit_fee = gross_exit * fee_rate
+        final_value = max(
+            ZERO,
+            gross_exit - exit_fee - self.config.gas_cost_quote_per_side,
+        )
         return _safe_fraction(final_value - starting_cash, starting_cash)

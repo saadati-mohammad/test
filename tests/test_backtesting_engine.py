@@ -73,6 +73,12 @@ def test_backtest_is_deterministic_and_fills_next_open() -> None:
     assert Decimal(fill.fill_price_quote) > Decimal(fill.reference_price_quote)
     assert Decimal(fill.fee_quote) > 0
     assert Decimal(fill.gas_quote) > 0
+    assert first.metrics.annualized_volatility is not None
+    assert first.metrics.total_turnover_quote == str(
+        sum((Decimal(item.notional_quote) for item in first.fills), Decimal("0")).quantize(Decimal("0.00000001"))
+    )
+    assert 0 <= first.metrics.average_exposure_fraction <= 1
+    assert 0 <= first.metrics.time_in_market_fraction <= 1
     assert (
         first.to_dict()["metrics"]["total_return_fraction"]
         == first.metrics.total_return_fraction
@@ -104,6 +110,8 @@ def test_backtest_applies_sell_signal_and_tracks_realized_pnl() -> None:
     )).run(history(pattern="down_after_up"))
     assert any(fill.action == "sell" for fill in report.fills)
     assert report.metrics.sell_fills > 0
+    assert report.metrics.sortino_ratio is not None
+    assert report.metrics.calmar_ratio is not None
 
 
 def test_backtest_without_historical_depth_fails_closed() -> None:
