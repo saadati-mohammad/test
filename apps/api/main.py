@@ -83,6 +83,11 @@ class WalkForwardRequest(BaseModel):
     pool_liquidity_quote_assumption: Decimal | None = Field(default=None, gt=0, max_digits=30)
 
 
+class BackfillRequest(BaseModel):
+    limit: int = Field(default=3000, ge=100, le=10000)
+    page_size: int = Field(default=1000, ge=100, le=1000)
+
+
 class LiveQuoteRequest(BaseModel):
     side: Literal["buy", "sell"]
     amount: Decimal = Field(gt=0, max_digits=30)
@@ -827,6 +832,81 @@ def create_app(
         except Exception as exc:
             LOGGER.exception("live transaction execution failed")
             raise HTTPException(status_code=503, detail="Live execution service is unavailable.") from exc
+
+    @app.post("/api/market-data/backfill")
+    async def backfill_market_data(
+        payload: BackfillRequest, request: Request
+    ) -> dict[str, Any]:
+        authenticate_mutation(request)
+        current_store = get_store(request)
+        settings = _safe_settings(current_store)
+        if not settings.pool_address or not settings.base_token_address:
+            raise HTTPException(
+                status_code=409,
+                detail="ابتدا Pool و Base Token را در تنظیمات انتخاب کنید.",
+            )
+        from core.market_data.geckoterminal import GeckoTerminalOhlcvAdapter
+
+        try:
+            async with GeckoTerminalOhlcvAdapter(
+                max_requests_per_minute=10,
+                max_retries=1,
+            ) as adapter:
+                batches = await adapter.fetch_history(
+                    settings.pool_address,
+                    timeframe="minute",
+                    aggregate=1,
+                    total_limit=payload.limit,
+                    page_size=payload.page_size,
+                )
+            stored_pages = 0
+            stored_candles = 0
+            for batch in batches:
+                if batch.chain_id != 8453:
+                    raise RuntimeError("historical provider returned a non-Base chain")
+                if batch.base_token_address.lower() != settings.base_token_address.lower():
+                    raise RuntimeError("historical provider base token does not match configured market")
+                if batch.quote_token_address.lower() != settings.quote_token_address.lower():
+                    raise RuntimeError("historical provider quote token does not match configured market")
+                if current_store.store_ohlcv_batch(batch):
+                    stored_pages += 1
+                    stored_candles += len(batch.candles)
+            candles = current_store.load_closed_candles(
+                chain_id=8453,
+                pool_address=settings.pool_address,
+                timeframe="minute",
+                aggregate=1,
+                as_of_ms=_now_ms(),
+                limit=payload.limit,
+            )
+        except Exception as exc:
+            LOGGER.exception("historical market backfill failed")
+            raise HTTPException(
+                status_code=502,
+                detail="دریافت یا ذخیره تاریخچه بازار ناموفق بود.",
+            ) from exc
+        _event(
+            current_store,
+            "market_data_backfill_completed",
+            {
+                "requested_limit": payload.limit,
+                "page_size": payload.page_size,
+                "pages_received": len(batches),
+                "pages_stored": stored_pages,
+                "candles_stored": stored_candles,
+                "candles_available": len(candles),
+                "oldest_bucket_start_ms": candles[0].bucket_start_ms if candles else None,
+                "newest_bucket_start_ms": candles[-1].bucket_start_ms if candles else None,
+            },
+        )
+        return {
+            "pages_received": len(batches),
+            "pages_stored": stored_pages,
+            "candles_stored": stored_candles,
+            "candles_available": len(candles),
+            "oldest_bucket_start_ms": candles[0].bucket_start_ms if candles else None,
+            "newest_bucket_start_ms": candles[-1].bucket_start_ms if candles else None,
+        }
 
     @app.post("/api/backtests/walk-forward")
     async def run_walk_forward_backtest(

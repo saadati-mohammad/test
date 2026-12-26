@@ -309,3 +309,59 @@ class GeckoTerminalOhlcvAdapter:
             raw_payload_json=raw_payload_json,
             raw_payload_sha256=raw_payload_sha256,
         )
+
+    async def fetch_history(
+        self,
+        pool_address: str,
+        *,
+        timeframe: Literal["minute", "hour", "day"] = "minute",
+        aggregate: int = 1,
+        total_limit: int = 3000,
+        page_size: int = 1000,
+    ) -> tuple[OhlcvBatch, ...]:
+        """Fetch older pages with a strictly decreasing timestamp cursor.
+
+        Pages are returned oldest first for chronological replay. Each page keeps
+        its own exact raw response and checksum for idempotent persistence.
+        """
+        if not 1 <= total_limit <= 10_000:
+            raise ValueError("total_limit must be between 1 and 10000")
+        if not 1 <= page_size <= 1000:
+            raise ValueError("page_size must be between 1 and 1000")
+        batches_newest_first: list[OhlcvBatch] = []
+        cursor: int | None = None
+        received_ids: set[str] = set()
+        remaining = total_limit
+
+        while remaining > 0:
+            batch = await self.fetch_candles(
+                pool_address,
+                timeframe=timeframe,
+                aggregate=aggregate,
+                limit=min(page_size, remaining),
+                before_timestamp_seconds=cursor,
+            )
+            if not batch.candles:
+                break
+            page_ids = {str(candle.candle_id) for candle in batch.candles}
+            if len(page_ids) != len(batch.candles) or received_ids.intersection(page_ids):
+                raise GeckoTerminalPayloadError(
+                    "historical pagination returned duplicate candles across pages"
+                )
+            received_ids.update(page_ids)
+            batches_newest_first.append(batch)
+            remaining -= len(batch.candles)
+
+            oldest_seconds = min(
+                candle.bucket_start_ms for candle in batch.candles
+            ) // 1000
+            next_cursor = oldest_seconds
+            if cursor is not None and next_cursor >= cursor:
+                raise GeckoTerminalPayloadError(
+                    "historical pagination cursor did not move backwards"
+                )
+            if len(batch.candles) < min(page_size, remaining + len(batch.candles)):
+                break
+            cursor = next_cursor
+
+        return tuple(reversed(batches_newest_first))
