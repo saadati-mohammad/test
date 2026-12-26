@@ -13,7 +13,8 @@
 
 - Strategy and dashboard code cannot sign transactions.
 - The Rust Risk Engine is a separate process with a versioned JSON interface. Any missing binary, process failure, timeout, invalid response or request-ID mismatch fails closed.
-- The worker writes a durable transaction intent before Live broadcast and records the transaction hash immediately after broadcast. If a transaction was submitted but confirmation is uncertain, it must be reconciled on-chain; never blindly resubmit.
+- A persistent per-wallet lock and operation idempotency claim prevent concurrent signer operations. The locally derived signed transaction hash is persisted before the RPC broadcast call; a persistence failure aborts before network submission.
+- A successful RPC receipt is treated as block inclusion, not final settlement. A read-only Base RPC reconciler requires at least 12 subsequent Base blocks before releasing the wallet lock. An unseen hash remains unresolved and is never automatically resubmitted.
 - Token Approval is exact-amount only. Unlimited approval is not implemented.
 - Live requires a separate environment flag, an armed operator mode, wallet/RPC/Router/Quoter configuration and an explicit human confirmation for manual swaps.
 - The Render Blueprint permanently sets `LIVE_TRADING_FEATURE_ENABLED=false`.
@@ -23,3 +24,12 @@
 The Live adapter supports a configured Uniswap-V3-compatible Router and Quoter ABI. It has not been validated against a funded wallet or every Router deployment. Router/Quoter addresses, ABI compatibility, token behavior, fee-on-transfer/rebasing tokens, pool fee tier, native ETH reserve, nonce replacement, reorgs, transaction status reconciliation, dynamic gas caps, and wallet custody need an independent review. The dashboard and code compiling is not proof of safe trading.
 
 Never run real-money tests as part of CI. Use forked-chain/contract mocks for execution tests; require a separate owner-approved Live pilot and manual monitoring before any real transaction.
+
+
+## Additional Live execution controls (implementation branch)
+
+- Paper remains the default. Live remains independently disabled by the server environment flag until an owner explicitly enables it outside this code change.
+- Operator arming is an explicit 15-minute lease; automation is a separate action. Lease, server flag and mode are rechecked directly before signing/broadcast.
+- A Live quote uses the Base pool's active-liquidity virtual-reserve estimate, capped by the quote-token balance, only as a conservative screening estimate. It is not guaranteed executable depth. The risk gate also receives the measured Quoter-output deviation from the block-pinned spot snapshot; the quote and spot snapshot must be within two blocks, and the spot snapshot is limited to five seconds old.
+- The executor's transaction gas price is still an external risk input and requires a separately configured maximum fee cap before real funds. Token allowlisting, token bytecode/owner/tax/blacklist/rebase review, Router/Quoter deployment verification, reorg/finality policy and a funded fork/contract test remain mandatory before a pilot.
+- The 12-block confirmation-depth policy is a software guard, not a claim that the Base sequencer/L1 settlement has reached irreversible finality. Production must adopt an independently reviewed Base finality policy and consider more than one RPC provider.

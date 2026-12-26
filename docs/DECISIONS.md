@@ -43,3 +43,14 @@ These numeric assumptions are configurable and may be revised before the first p
 **Status:** Accepted.
 
 Keep the minimal V1 contract available for compatibility, but use V2 for full MVP risk checks. V2 explicitly carries current and projected per-asset and total exposure, current daily loss, current drawdown, pool liquidity, market-data age, pause state, and a reduce-only intent flag. Python reference and Rust validator must use identical field semantics and deterministic rejection priority. Invalid numeric inputs or invalid risk configuration fail closed as `invalid_input`. A strictly exposure-reducing exit may bypass new-risk pause, daily-loss, drawdown and projected exposure ceilings, but must still satisfy freshness, order size, liquidity, and slippage checks. No strategy code can set reduce-only without supplying current and lower projected exposure values.
+
+
+## ADR-008: Operator-armed Live execution and on-chain reconciliation
+**Status:** Implemented in an isolated review branch; deployment and activation remain blocked.
+
+- Paper is the default mode. The server-side `LIVE_TRADING_FEATURE_ENABLED` flag remains an independent hard kill switch and defaults to false.
+- An authenticated operator must stop automation, explicitly select Live, and enter the exact confirmation phrase. The arm lease expires after 15 minutes. Re-arming requires a fresh confirmation. Selecting Live never turns automation on; starting automatic execution is a separate operator action.
+- Manual and automatic Live paths re-check the server gate, mode, automation state (for automatic execution) and unexpired arm lease immediately before the raw transaction is offered to the RPC.
+- Every signer wallet is serialized through a persistent wallet lock. Each approval/swap/signal has a persistent idempotency claim. A signed transaction hash is computed locally and persisted before RPC broadcast. A persistence failure aborts before sending.
+- An ambiguous or unseen transaction hash stays locked. Reconciliation is a read-only Base RPC operation. A receipt must have at least 12 Base blocks of depth before the operation becomes terminal and the wallet lock is released. An RPC that has not seen a hash is not proof that broadcast failed and never authorizes an automatic retry.
+- Only a claim that is proven to have failed before signing can be released for retry. The optional Live pilot still requires separate owner approval, an independent security review, verified contract addresses/token behavior, and monitored operational readiness. This ADR does not authorize funding a wallet or sending real transactions.

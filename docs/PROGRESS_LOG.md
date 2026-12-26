@@ -47,3 +47,13 @@
 - Ruff's code selection now uses explicit standard Ruff E/F/I/UP/B rule groups; a dedicated script independently enforces the 100-character limit across all Python test sources. The two long lines reported in the older main-branch run were wrapped.
 - No wallet keys, funded wallet, Live enablement or real transaction were used.
 - Render deployment remains pending the owner's explicit selection of the available workspace. The Free plan is only a temporary test environment: 15-minute idle spin-down, shared 750 monthly instance hours, and Free Postgres expiry at 30 days/1 GB/no managed backups.
+
+
+## 2026-12-26 — Live safety and execution reconciliation hardening (review branch)
+- Added a persistent claim ledger and exclusive wallet lock for approvals/swaps so separate simultaneous quotes cannot race a single EOA nonce.
+- Computes the signed raw-transaction hash locally and persists it before RPC broadcast. The executor verifies that the RPC hash matches the local hash; database failure before persistence prevents broadcast.
+- Added a 15-minute operator Live arm lease, independent server kill switch and separate automation control. The lease is checked again immediately before broadcast.
+- Added read-only operation reconciliation: an unseen transaction remains unresolved, a pending transaction remains locked, and a receipt needs 12 Base blocks of depth before the wallet lock is released. No recovery path broadcasts a transaction.
+- Added active V3 liquidity estimate and Quoter-versus-spot slippage measurement to the risk input, with a five-second Live spot-snapshot age ceiling and a two-block quote/snapshot bound.
+- Backtest maximum drawdown now includes a conservative high-before-low intrabar path. CI Ruff steps are non-mutating. Regression tests cover the principal new safety states.
+- All changes are isolated on `hardening/live-safety-and-backtest-drawdown`; not yet CI-verified or merged. No deployment, wallet funding, key entry or real transaction occurred. Profitability and the 30-day/100-fill Paper evaluation remain separate owner-side gates.

@@ -4,6 +4,8 @@ Last updated: 2026-12-26
 
 ## Current release state
 
+**Implementation work-in-progress:** `hardening/live-safety-and-backtest-drawdown` (not merged; CI and independent review pending). This branch adds expiring operator arming, persistent per-wallet execution locking, pre-broadcast transaction-hash persistence, read-only on-chain reconciliation, active-liquidity/quoted-slippage screening, and intrabar backtest drawdown. It does not enable Live, deploy services, or complete any external runtime/evaluation gate.
+
 Default branch: `main`  
 Merged release PR: [#11](https://github.com/saadati-mohammad/test/pull/11)  
 Merge commit: `cb42788912f6d3dc69bf323b5623b53bc211c183`  
@@ -28,7 +30,7 @@ Passing CI verifies code and packaging; it does not yet verify a hosted deployme
 | Data quality and persistence | IMPLEMENTED | Raw payload hashes, candle validation, closed-candle reads and PostgreSQL runtime store. |
 | Feature pipeline and baseline strategy | IMPLEMENTED | Deterministic OHLCV features and explainable long/flat Momentum. |
 | Rust Risk Engine | DONE | Independent CLI, V2 policy and fail-closed Python process client; format, Clippy, tests and release build pass. |
-| Historical backtesting | PARTIAL | Deterministic next-open replay, fees, gas, slippage and risk metrics implemented; full walk-forward/holdout research still remains. |
+| Historical backtesting | PARTIAL | Deterministic next-open replay, fees, gas, slippage and conservative OHLC intrabar drawdown. Historical pool-depth data and walk-forward/holdout research still remain. |
 | Paper portfolio and ledger | IMPLEMENTED | Append-only hash-chained ledger with Risk V2 references and tested accounting invariants. |
 | Paper worker | IMPLEMENTED — RUNTIME GATE PENDING | Restart-aware market ingestion and Paper decision loop are implemented. Hosted continuous operation, fresh RPC data and restart recovery still need live-environment evidence. |
 | Operator API | IMPLEMENTED | Auth, CSRF, dynamic settings, encrypted secrets, event audit and control endpoints. |
@@ -38,7 +40,7 @@ Passing CI verifies code and packaging; it does not yet verify a hosted deployme
 | 30-day Paper evaluation | NOT STARTED | Begins only after deployment, source-data validation and a sustained Paper session. A Free Render Postgres database expires after 30 days and is not suitable for long-term persistence without export or an owner-approved alternative. |
 | Advanced ML/strategy expansion | DEFERRED | Keep the baseline interpretable until holdout and Paper evidence exists. No model is allowed to bypass the Rust Risk Engine. |
 | Multi-chain expansion | DEFERRED | MVP remains Base/USDC; other chains/DEXs need independent data, fee, finality and risk validation. |
-| Live pilot | BLOCKED | No real funds or wallet were approved. Live flag remains false; no real transaction was sent. Requires separate owner approval and security review. |
+| Live pilot | BLOCKED | Review branch now hardens owner arming, per-wallet locking, pre-broadcast hash persistence and read-only reconciliation. Not merged or CI-verified yet. No real funds or wallet were approved; flag remains false; no real transaction was sent. Independent security review and separate owner approval remain mandatory. |
 | Production 24/7 operations | NOT READY | Free Render service sleeps when idle, has a shared monthly hour cap and no SLA. Production-grade uptime needs a suitable paid/persistent plan and owner approval. |
 
 ## Mandatory release and deployment gates
@@ -55,3 +57,11 @@ Passing CI verifies code and packaging; it does not yet verify a hosted deployme
 The current Blueprint requests a Free web service and Free Postgres in Frankfurt. Treat this as a temporary test environment only: Free web services sleep after 15 minutes without inbound traffic and wake-up can take about a minute; the workspace receives 750 Free instance hours per calendar month; Free Postgres has a 1 GB limit, expires after 30 days, has a 14-day upgrade grace period before deletion, and does not include managed backups. A five-minute keep-warm monitor could consume about 720 hours in a 30-day month or 744 hours in a 31-day month. Do not enable one by default. Export required data before database expiry.
 
 Do not approve paid upgrades, attach a payment method, add a paid API/RPC, fund a wallet or enable Live without separate explicit owner approval.
+
+
+## Implementation branch gates — 2026-12-26
+
+- Live execution controls are being hardened in `hardening/live-safety-and-backtest-drawdown`; they are not yet part of the default branch.
+- Regression tests have been added for operation claims, same-wallet serialization, pre-broadcast persistence, lease expiry, unresolved RPC hashes, 12-block receipt depth and intrabar drawdown. The branch CI run is the next code-validation gate.
+- No Render/Vercel resource has been provisioned, no external wallet/RPC secret has been entered, no wallet was funded and no transaction was broadcast by this implementation.
+- Phase 13 remains pending deployment approval and recovery verification. Phase 15 remains not started and requires the configured observation period and fill sample. Phase 18 remains blocked pending branch CI, independent contract/security review and separate owner approval. Phase 19 remains not ready.
