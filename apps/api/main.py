@@ -610,7 +610,12 @@ def create_app(
                 "worker_heartbeat_ms": current_store.get_setting("worker_heartbeat_ms"),
                 "worker_error": current_store.get_setting("worker_last_error"),
                 "live_feature_enabled": os.getenv("LIVE_TRADING_FEATURE_ENABLED", "false").lower() == "true",
-                "live_armed": current_store.get_setting("live_armed") is True,
+                "live_armed": (
+                    current_store.get_setting("live_armed") is True
+                    and type(current_store.get_setting("live_arm_expires_at_ms")) is int
+                    and current_store.get_setting("live_arm_expires_at_ms") > _now_ms()
+                    and os.getenv("LIVE_TRADING_FEATURE_ENABLED", "false").lower() == "true"
+                ),
                 "live_arm_expires_at_ms": current_store.get_setting("live_arm_expires_at_ms"),
                 "secret_status": {
                     "base_rpc_url": "BASE_RPC_URL" in secrets_set,
@@ -641,6 +646,8 @@ def create_app(
                 "expected_amount_out": quote.get("expected_amount_out"),
                 "token_out": quote.get("token_out"),
                 "minimum_amount_out": quote.get("minimum_amount_out"),
+                "estimated_slippage_bps": value.get("context", {}).get("estimated_slippage_bps"),
+                "active_quote_liquidity_estimate": value.get("context", {}).get("active_quote_liquidity_estimate"),
                 "wallet_address": quote.get("wallet_address"),
                 "expires_at_ms": value.get("expires_at_ms"),
                 "risk_approved": response_value.get("approved") is True,
@@ -649,8 +656,17 @@ def create_app(
                 "approval_transaction_hash": value.get("approval_transaction_hash"),
             }
 
+        arm_expires_at = current_store.get_setting("live_arm_expires_at_ms")
+        arm_valid = (
+            current_store.get_setting("live_armed") is True
+            and type(arm_expires_at) is int
+            and arm_expires_at > _now_ms()
+            and os.getenv("LIVE_TRADING_FEATURE_ENABLED", "false").lower() == "true"
+        )
         return {
             "mode": _safe_settings(current_store).trading_mode,
+            "live_armed": arm_valid,
+            "live_arm_expires_at_ms": arm_expires_at,
             "operator_quote": public_quote(pending),
             "worker_quote": public_quote(worker_pending),
         }

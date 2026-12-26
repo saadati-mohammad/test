@@ -68,8 +68,12 @@ function renderDashboard(data,secretStatus){
  $("#riskPauseState").classList.toggle("paused",!!sys.risk_paused);$("#riskPauseState").innerHTML=sys.risk_paused?'<i class="secure-dot" style="background:var(--red)"></i> مکث ریسک فعال است':'<i class="secure-dot"></i> مکث ریسک فعال نیست';
  renderVaultStatus(secretStatus||sys.secret_status||{});
  $("#liveGateState").textContent=sys.live_feature_enabled?"ON":"OFF";$("#liveWalletState").textContent=(secretStatus||sys.secret_status||{}).wallet_private_key?"YES":"NO";
- const vault=secretStatus||sys.secret_status||{},ready=!!sys.live_feature_enabled&&!!vault.wallet_private_key&&!!vault.base_rpc_url&&!!s.router_address&&!!s.quoter_address&&!!s.pool_address;
- $("#liveModeBtn").disabled=!ready||s.trading_mode==="live";$("#liveLockBadge").textContent=ready?"READY":"LOCKED";
+ const vault=secretStatus||sys.secret_status||{},ready=!!sys.live_feature_enabled&&!!sys.risk_engine&&!!s.base_token_address&&!!vault.wallet_private_key&&!!vault.base_rpc_url&&!!s.router_address&&!!s.quoter_address&&!!s.pool_address;
+ const liveExpiry=Number(sys.live_arm_expires_at_ms||0),armValid=!!sys.live_armed&&liveExpiry>Date.now();
+ $("#liveModeBtn").disabled=!ready||(s.trading_mode==="live"&&armValid)||!!s.automation_enabled;
+ $("#liveModeBtn").textContent=s.trading_mode==="live"?"تمدید مجوز Live (۱۵ دقیقه)":"فعال‌سازی Live";
+ $("#liveLockBadge").textContent=s.trading_mode==="live"?(armValid?"ARMED · "+Math.max(1,Math.ceil((liveExpiry-Date.now())/60000))+"m":"ARM EXPIRED"):(ready?"READY":"LOCKED");
+ $("#liveLockBadge").className="status-pill "+(armValid?"status-warning":"status-neutral");
  $("#paperModeBtn").hidden=s.trading_mode!=="live";
  renderEvents(data.events,$("#recentEvents"));$("#lastUpdated").textContent=new Date().toLocaleTimeString("fa-IR");
  $("#startBtn").disabled=!!s.automation_enabled;$("#stopBtn").disabled=!s.automation_enabled;$("#startBtn").textContent=s.automation_enabled?"● پایش فعال":"▶ شروع پایش";
@@ -106,7 +110,7 @@ function decimalFields(data,form){
 async function refreshLivePending(){
  try{
   const data=await api("/api/live/pending");
-  const live=data.mode==="live";
+  const live=data.mode==="live"&&data.live_armed===true;
   $("#liveExecutionControls").hidden=!live;
   const quote=data.operator_quote;
   if(quote){
@@ -115,6 +119,7 @@ async function refreshLivePending(){
     '<div><small>خروجی مورد انتظار</small><b>'+escapeHtml(quote.expected_amount_out)+' '+escapeHtml(quote.token_out)+'</b></div>'+
     '<div><small>حداقل خروجی</small><b>'+escapeHtml(quote.minimum_amount_out)+' '+escapeHtml(quote.token_out)+'</b></div>'+
     '<div><small>مقدار ورودی</small><b>'+escapeHtml(quote.amount_in)+' '+escapeHtml(quote.token_in)+'</b></div>'+
+    '<div><small>Slippage تخمینی</small><b>'+escapeHtml(quote.estimated_slippage_bps||"—")+' bps</b></div>'+
     '<div class="quote-status '+(quote.risk_approved?"good":"bad")+'">'+(quote.risk_approved?"Rust Risk: APPROVED":"Risk Rejected: "+escapeHtml(quote.risk_reason||"unknown"))+'</div>'+
     '<div class="quote-expiry">Block '+number(quote.block_number,0)+' · Expires '+new Date(quote.expires_at_ms).toLocaleTimeString("fa-IR")+'</div>';
    $("#liveApproveBtn").disabled=!quote.risk_approved||quote.allowance_sufficient;
