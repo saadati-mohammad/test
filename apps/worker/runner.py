@@ -24,7 +24,7 @@ from core.contracts.v1 import (
     SignalAction,
 )
 from core.features.ohlcv import OhlcvFeatureConfig, compute_ohlcv_features
-from core.market_data.base_rpc import BaseV3PoolProvider
+from core.market_data.base_rpc import BaseV3RpcProvider
 from core.market_data.dexscreener import NATIVE_USDC_BASE
 from core.market_data.geckoterminal import GeckoTerminalOhlcvAdapter
 from core.paper.ledger import PaperLedger
@@ -387,7 +387,7 @@ async def worker_cycle(store: RuntimeStore, vault: SecretVault) -> int:
     encrypted_rpc = store.get_secret("BASE_RPC_URL")
     rpc_url = vault.decrypt(encrypted_rpc) if encrypted_rpc else "https://mainnet.base.org"
 
-    async with BaseV3PoolProvider(
+    async with BaseV3RpcProvider(
         pool_address=settings.pool_address,
         base_token_address=settings.base_token_address,
         quote_token_address=settings.quote_token_address,
