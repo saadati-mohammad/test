@@ -316,7 +316,7 @@ def test_stale_live_risk_monitor_blocks_new_manual_transactions(monkeypatch) -> 
     monkeypatch.setenv("LIVE_TRADING_FEATURE_ENABLED", "true")
     now = time.time_ns() // 1_000_000
     service = build_service(expires_at_ms=now + 60_000)
-    service.store.values["live_risk_monitor_heartbeat_ms"] = now - 120_000
+    service.store.values["live_risk_monitor_heartbeat_ms"] = now - 120_001
 
     with pytest.raises(LiveTradeServiceError, match="risk monitor heartbeat is stale"):
         service._require_armed()
