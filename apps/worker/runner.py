@@ -282,6 +282,7 @@ async def _process_new_candle(
         daily_loss, drawdown = _risk_state(store, equity=equity, now_ms=now)
         has_position = state.position_quantity > 0
 
+    strategy_parameters: MomentumParameters | MeanReversionParameters
     if settings.strategy_id == "baseline-momentum":
         strategy_parameters = MomentumParameters(
             momentum_entry_threshold=float(settings.momentum_entry_threshold),

@@ -75,8 +75,20 @@ jobs:
       - name: Audit installed Python dependency graph
         run: |
           python -m pip install --upgrade pip pip-audit
-          python -m pip install -e ".[dev]"
-          pip-audit --strict --skip-editable
+          python - <<'PY'
+          import tomllib
+          from pathlib import Path
+
+          with Path("pyproject.toml").open("rb") as stream:
+              project = tomllib.load(stream)["project"]
+          dependencies = list(project["dependencies"])
+          dependencies.extend(project.get("optional-dependencies", {}).get("dev", []))
+          Path("/tmp/atlas-audit-requirements.txt").write_text(
+              "\\n".join(dependencies) + "\\n",
+              encoding="utf-8",
+          )
+          PY
+          pip-audit --strict --requirement /tmp/atlas-audit-requirements.txt
 
       - name: Set up Node
         uses: actions/setup-node@v4
