@@ -851,7 +851,7 @@ class LiveTradeService:
             and pending.get("side") == side
             and int(pending.get("expires_at_ms", 0)) > now
         )
-        if reusable:
+        if isinstance(pending, dict) and reusable:
             quote_id = str(pending["quote_id"])
             risk_approved = pending.get("risk_response", {}).get("approved") is True
             allowance_sufficient = pending.get("allowance_sufficient") is True
