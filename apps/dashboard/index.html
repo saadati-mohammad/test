@@ -92,7 +92,7 @@
    <article class="panel-card"><div class="panel-heading"><div><p class="eyebrow">MARKET SNAPSHOT</p><h3>مشخصات Snapshot</h3></div></div><div class="detail-grid"><div><small>Pool address</small><code id="poolDetail">—</code></div><div><small>Base token</small><code id="baseTokenDetail">—</code></div><div><small>Quote token</small><code id="quoteTokenDetail">—</code></div><div><small>Block</small><b id="blockDetail">—</b></div></div></article>
   </section>
   <section class="page-panel" id="panel-backtest">
-   <div class="page-heading"><div><p class="eyebrow">RESEARCH LAB</p><h1>آزمایشگاه بک‌تست</h1><p class="muted">فقط کندل‌های بسته و ذخیره‌شده؛ بدون سفارش زنده.</p></div><button id="runBacktestBtn" class="btn btn-primary">▶ اجرای بک‌تست</button></div>
+   <div class="page-heading"><div><p class="eyebrow">RESEARCH LAB</p><h1>آزمایشگاه بک‌تست</h1><p class="muted">فقط کندل‌های بسته و ذخیره‌شده؛ بدون سفارش زنده.</p></div><div class="row-actions"><button id="backfillBtn" class="btn btn-outline">↧ دریافت تاریخچه</button><button id="runBacktestBtn" class="btn btn-primary">▶ اجرای بک‌تست</button></div></div>
    <div class="backtest-intro"><div class="lab-icon">▥</div><div><b>Baseline Momentum · Base / USDC</b><p>سیگنال در Close و اجرای فرضی در Open کندل بعدی؛ هزینه‌ها لحاظ می‌شوند. عمق تاریخی موجود نیست؛ بدون فرض صریح، سفارش‌ها از فیلتر نقدشوندگی رد می‌شوند.</p></div><span class="lab-scope">NO LIVE ORDERS</span></div>
    <div class="panel-card settings-section" style="margin-bottom:14px">
     <label>فرض سناریویی نقدشوندگی ثابت Pool (USDC)
@@ -100,8 +100,20 @@
     </label>
     <p class="muted tiny">این عدد برای تمام کندل‌ها ثابت فرض می‌شود و دادهٔ واقعی عمق یا نقدشوندگی تاریخی نیست.</p>
    </div>
-   <div id="backtestResult" class="backtest-grid"><div class="empty-state wide-empty">برای شروع، کندل‌های تاریخی معتبر را دریافت کنید و سپس بک‌تست را اجرا کنید.</div></div>
-   <article class="panel-card assumptions-card"><h3>محدودیت‌های مدل</h3><p class="muted small">بک‌تست بازسازی کامل MEV، عمق تاریخی Pool، ترتیب تراکنش‌ها و تأخیر inclusion نیست و سود آینده را تضمین نمی‌کند.</p></article>
+   <div id="backfillStatus" class="muted tiny" role="status"></div>
+   <div id="backtestResult" class="backtest-grid"><div class="empty-state wide-empty">برای شروع، تاریخچه را دریافت و سپس بک‌تست را اجرا کنید.</div></div>
+   <article class="panel-card settings-section walk-forward-panel">
+    <div class="panel-heading"><div><p class="eyebrow">OUT-OF-SAMPLE RESEARCH</p><h3>ارزیابی Walk-forward</h3></div><span class="lab-scope">FIXED PARAMETERS</span></div>
+    <p class="muted small">در هر Fold، پارامترها ثابت می‌مانند؛ فقط تاریخچهٔ قبلی برای گرم‌کردن اندیکاتورها مصرف می‌شود و سرمایه در شروع هر پنجرهٔ آزمون صفر/تازه است.</p>
+    <div class="field-grid">
+     <label>کندل‌های Training اولیه<input id="wfTrainingBars" type="number" min="40" max="9000" value="300"></label>
+     <label>کندل آزمون در هر Fold<input id="wfTestBars" type="number" min="20" max="2000" value="100"></label>
+     <label>تعداد Fold<input id="wfFolds" type="number" min="1" max="20" value="3"></label>
+    </div>
+    <button id="runWalkForwardBtn" class="btn btn-primary btn-wide">اجرای ارزیابی خارج از نمونه</button>
+    <div id="walkForwardResult" class="walk-forward-results"><div class="empty-state">پس از ذخیره تاریخچه کافی، Walk-forward را اجرا کنید.</div></div>
+   </article>
+   <article class="panel-card assumptions-card"><h3>محدودیت‌های مدل</h3><p class="muted small">بک‌تست بازسازی کامل MEV، عمق تاریخی Pool، ترتیب تراکنش‌ها و تأخیر inclusion نیست و سود آینده را تضمین نمی‌کند. Walk-forward از پارامترهای فعلی استفاده می‌کند و هنوز به‌معنی اثبات سودآوری نیست.</p></article>
   </section>
   <section class="page-panel" id="panel-settings">
    <div class="page-heading"><div><p class="eyebrow">SYSTEM CONFIGURATION</p><h1>پیکربندی پویا</h1><p class="muted">تنظیمات در پایگاه داده ذخیره می‌شوند؛ Secrets جداگانه رمزنگاری می‌شوند.</p></div><span class="status-pill status-safe">SERVER-SIDE</span></div>

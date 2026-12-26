@@ -226,6 +226,53 @@ async function runBacktest(){
  }catch(e){$("#backtestResult").innerHTML='<div class="empty-state wide-empty">'+escapeHtml(e.message)+'</div>';showToast(e.message,true)}
  finally{button.disabled=false;button.textContent="▶ اجرای بک‌تست"}
 }
+async function runBackfill(){
+ const button=$("#backfillBtn"),status=$("#backfillStatus");
+ button.disabled=true;button.textContent="در حال دریافت…";status.textContent="صفحه‌های GeckoTerminal در حال دریافت و ذخیره هستند.";
+ try{
+  const result=await api("/api/market-data/backfill",{
+   method:"POST",
+   body:JSON.stringify({limit:3000,page_size:1000})
+  });
+  const oldest=result.oldest_bucket_start_ms?new Date(result.oldest_bucket_start_ms).toLocaleString("fa-IR"):"—";
+  const newest=result.newest_bucket_start_ms?new Date(result.newest_bucket_start_ms).toLocaleString("fa-IR"):"—";
+  status.textContent="دریافت شد: "+number(result.candles_stored,0)+" کندل جدید در "+number(result.pages_received,0)+" صفحه؛ کل موجود: "+number(result.candles_available,0)+". بازه: "+oldest+" تا "+newest;
+  showToast("Backfill تاریخچه ذخیره شد");await refresh();
+ }catch(e){status.textContent=e.message;showToast(e.message,true)}
+ finally{button.disabled=false;button.textContent="↧ دریافت تاریخچه"}
+}
+async function runWalkForward(){
+ const button=$("#runWalkForwardBtn"),target=$("#walkForwardResult");
+ const training=Number($("#wfTrainingBars").value),testBars=Number($("#wfTestBars").value),folds=Number($("#wfFolds").value);
+ if(!Number.isInteger(training)||!Number.isInteger(testBars)||!Number.isInteger(folds)||training<40||testBars<20||folds<1){
+  showToast("مقادیر Training/Test/Fold معتبر نیستند",true);return;
+ }
+ const limit=training+testBars*folds;
+ if(limit>10000){showToast("مجموع کندل‌های درخواستی نباید از ۱۰۰۰۰ بیشتر باشد",true);return}
+ const liquidity=$("#backtestLiquidity").value;
+ const payload={limit:limit,training_bars:training,test_bars:testBars,folds:folds};
+ if(liquidity&&Number(liquidity)>0)payload.pool_liquidity_quote_assumption=String(liquidity);
+ button.disabled=true;button.textContent="در حال ارزیابی…";
+ try{
+  const result=await api("/api/backtests/walk-forward",{method:"POST",body:JSON.stringify(payload)});
+  const summary=[
+   ["میانگین بازده Foldها",number(result.mean_fold_return_fraction*100,2)+"%"],
+   ["میانه بازده Foldها",number(result.median_fold_return_fraction*100,2)+"%"],
+   ["بدترین Drawdown",number(result.worst_fold_drawdown_fraction*100,2)+"%"],
+   ["تعداد معاملات",number(result.total_fills,0)]
+  ];
+  const cards=summary.map(function(item){
+   return '<div class="backtest-result"><small>'+item[0]+'</small><b>'+item[1]+'</b></div>';
+  }).join("");
+  const foldsHtml=(result.folds||[]).map(function(fold){
+   const metrics=fold.report.metrics;
+   return '<div class="fold-row"><b>Fold '+fold.fold_index+'</b><span>'+number(fold.training_bars,0)+' Training / '+number(fold.test_bars,0)+' Test</span><strong>'+number(metrics.total_return_fraction*100,2)+'% بازده</strong><small>DD '+number(metrics.max_drawdown_fraction*100,2)+'% · '+number(metrics.buy_fills+metrics.sell_fills,0)+' Fill</small></div>';
+  }).join("");
+  target.innerHTML='<div class="backtest-grid">'+cards+'</div><div class="fold-list">'+foldsHtml+'</div><p class="muted tiny">'+escapeHtml(result.method)+' — '+escapeHtml(result.parameter_policy)+'</p>';
+  showToast("گزارش Walk-forward آماده شد");
+ }catch(e){target.innerHTML='<div class="empty-state">'+escapeHtml(e.message)+'</div>';showToast(e.message,true)}
+ finally{button.disabled=false;button.textContent="اجرای ارزیابی خارج از نمونه"}
+}
 function bindEvents(){
  $$("[data-panel]").forEach(function(b){b.addEventListener("click",function(){setPanel(b.dataset.panel)})});
  $("#mobileMenu").addEventListener("click",function(){const open=$("#sidebar").classList.toggle("open");$("#mobileMenu").setAttribute("aria-expanded",String(open))});
@@ -275,6 +322,8 @@ function bindEvents(){
  $("#pauseBtn").addEventListener("click",function(){runControl("pause")});$("#resumeBtn").addEventListener("click",function(){runControl("resume")});
  $("#killBtn").addEventListener("click",function(){if(confirm("Kill switch فعال شود؟ Worker متوقف و حالت به Paper بازمی‌گردد."))runControl("kill")});
  $("#runBacktestBtn").addEventListener("click",runBacktest);
+ $("#backfillBtn").addEventListener("click",runBackfill);
+ $("#runWalkForwardBtn").addEventListener("click",runWalkForward);
 }
 function tickClock(){const d=new Date();$("#clock").textContent=d.toISOString().slice(11,19)}
 document.addEventListener("DOMContentLoaded",function(){bindEvents();tickClock();setInterval(tickClock,1000);checkAuth().catch(function(e){showAuth(false);$("#authError").textContent=e.message})});

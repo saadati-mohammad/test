@@ -44,3 +44,13 @@
 .live-operation b{font-size:9px;color:var(--amber)}
 .live-operation small{font:500 8px 'DM Sans',sans-serif;color:var(--muted2);overflow-wrap:anywhere;direction:ltr}
 .live-operation .btn{min-height:32px;padding:5px 8px;font-size:8px;flex:none}
+
+.row-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.walk-forward-panel{display:grid;gap:14px;margin-top:18px}
+.walk-forward-results{display:grid;gap:10px}
+.fold-list{display:grid;gap:7px}
+.fold-row{display:grid;grid-template-columns:70px 1fr 1fr auto;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:10px;background:rgba(5,14,25,.35)}
+.fold-row b{color:var(--amber);font-size:10px}
+.fold-row span,.fold-row small{color:var(--muted2);font-size:9px}
+.fold-row strong{font-size:11px}
+@media(max-width:640px){.fold-row{grid-template-columns:1fr 1fr}.row-actions{width:100%}.row-actions button{flex:1}}
