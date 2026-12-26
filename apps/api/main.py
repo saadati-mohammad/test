@@ -3,25 +3,24 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import os
 import secrets
 import time
 from collections import defaultdict, deque
 from collections.abc import AsyncIterator
-from decimal import Decimal
 from contextlib import asynccontextmanager
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Literal, cast
 
+from eth_account import Account
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from starlette.middleware.base import RequestResponseEndpoint
 from pydantic import BaseModel, ConfigDict, Field
-from eth_account import Account
+from starlette.middleware.base import RequestResponseEndpoint
 
 from core.app_settings import RuntimeSettings
 from core.runtime_store import RuntimeStore, RuntimeStoreError
@@ -39,6 +38,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DASHBOARD_DIR = ROOT / "apps" / "dashboard"
 SESSION_COOKIE = "crypto_agent_session"
 SESSION_LIFETIME_MS = 8 * 60 * 60 * 1000
+LIVE_ARM_WINDOW_MS = 15 * 60 * 1000
 
 
 class BootstrapRequest(BaseModel):
@@ -72,6 +72,22 @@ class ControlRequest(BaseModel):
 
 class BacktestRequest(BaseModel):
     limit: int = Field(default=1000, ge=40, le=10000)
+    strategy_id: Literal["baseline-momentum", "range-mean-reversion"] = "baseline-momentum"
+    pool_liquidity_quote_assumption: Decimal | None = Field(default=None, gt=0, max_digits=30)
+
+
+class WalkForwardRequest(BaseModel):
+    limit: int = Field(default=1000, ge=100, le=10000)
+    strategy_id: Literal["baseline-momentum", "range-mean-reversion"] = "baseline-momentum"
+    training_bars: int = Field(default=300, ge=40, le=9000)
+    test_bars: int = Field(default=100, ge=20, le=2000)
+    folds: int = Field(default=3, ge=1, le=20)
+    pool_liquidity_quote_assumption: Decimal | None = Field(default=None, gt=0, max_digits=30)
+
+
+class BackfillRequest(BaseModel):
+    limit: int = Field(default=3000, ge=100, le=10000)
+    page_size: int = Field(default=1000, ge=100, le=1000)
 
 
 class LiveQuoteRequest(BaseModel):
@@ -82,6 +98,10 @@ class LiveQuoteRequest(BaseModel):
 class LiveActionRequest(BaseModel):
     quote_id: str = Field(min_length=12, max_length=128)
     confirmation: str | None = Field(default=None, max_length=80)
+
+
+class LiveReconcileRequest(BaseModel):
+    operation_id: str = Field(min_length=1, max_length=256)
 
 
 def _now_ms() -> int:
@@ -372,6 +392,19 @@ def create_app(
                 status_code=409,
                 detail="در حالت Live امکان تغییر تنظیمات بازار و ریسک وجود ندارد؛ ابتدا به Paper بازگردید.",
             )
+        unresolved_live = current_store.live_executions(200, unresolved_only=True)
+        critical_live_fields = (
+            "pool_address", "base_token_address", "quote_token_address",
+            "router_address", "quoter_address", "factory_address", "uniswap_fee_tier",
+        )
+        if unresolved_live and any(
+            getattr(payload, field) != getattr(existing, field)
+            for field in critical_live_fields
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="تا زمان تطبیق عملیات Live معلق، تغییر Pool/Token/Factory/Router مجاز نیست.",
+            )
         if (
             payload.trading_mode != existing.trading_mode
             or payload.automation_enabled != existing.automation_enabled
@@ -406,6 +439,11 @@ def create_app(
             )
             saved.append("BASE_RPC_URL")
         if payload.wallet_private_key:
+            if current_store.live_executions(1, unresolved_only=True):
+                raise HTTPException(
+                    status_code=409,
+                    detail="تا تعیین وضعیت تراکنش معلق، تعویض کلید کیف‌پول مجاز نیست.",
+                )
             key = payload.wallet_private_key.strip()
             if len(key) != 66 or not key.startswith("0x") or any(
                 char not in "0123456789abcdefABCDEF" for char in key[2:]
@@ -438,6 +476,11 @@ def create_app(
                 status_code=409,
                 detail="در حالت Live امکان حذف Secret وجود ندارد؛ ابتدا به Paper بازگردید.",
             )
+        if current_store.live_executions(1, unresolved_only=True):
+            raise HTTPException(
+                status_code=409,
+                detail="تا تعیین وضعیت Hash تراکنش معلق، حذف RPC یا کیف‌پول مجاز نیست.",
+            )
         current_store.delete_secret(secret_name)
         _event(current_store, "secret_deleted", {"secret_name": secret_name}, "warning")
         return {"deleted": True}
@@ -450,6 +493,12 @@ def create_app(
         current_store = get_store(request)
         settings = _safe_settings(current_store)
         if payload.mode == "live":
+            unresolved_live = current_store.live_executions(1, unresolved_only=True)
+            if unresolved_live:
+                raise HTTPException(
+                    status_code=409,
+                    detail="ابتدا تمام تراکنش‌های معلق را از طریق Base RPC تطبیق دهید.",
+                )
             if settings.automation_enabled:
                 raise HTTPException(
                     status_code=409,
@@ -465,8 +514,23 @@ def create_app(
                 raise HTTPException(status_code=409, detail="ابتدا RPC و کیف پول را در خزانه امن ثبت کنید.")
             if not settings.pool_address or not settings.base_token_address:
                 raise HTTPException(status_code=409, detail="ابتدا Pool و توکن‌ها را تنظیم کنید.")
-            if not settings.router_address or not settings.quoter_address:
-                raise HTTPException(status_code=409, detail="Router و Quoter باید پیکربندی شوند.")
+            if not all((
+                settings.router_address,
+                settings.quoter_address,
+                settings.factory_address,
+            )):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Factory، Router و Quoter باید با آدرس‌های تأییدشده پیکربندی شوند.",
+                )
+            if (
+                settings.live_max_fee_per_gas_gwei <= 0
+                or settings.live_max_gas_cost_eth <= 0
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail="سقف Gwei و سقف کل هزینه تراکنش بر حسب ETH را تنظیم کنید؛ صفر Live را قفل می‌کند.",
+                )
             risk_path = Path(os.getenv("RISK_ENGINE_PATH", "./target/release/risk-engine"))
             if not risk_path.is_file() or not os.access(risk_path, os.X_OK):
                 raise HTTPException(status_code=503, detail="موتور ریسک Rust در دسترس نیست.")
@@ -481,11 +545,30 @@ def create_app(
                 raise HTTPException(status_code=503, detail="خزانه امن قابل رمزگشایی نیست.") from exc
             if payload.confirmation != "ENABLE LIVE TRADING":
                 raise HTTPException(status_code=422, detail="عبارت تأیید Live صحیح نیست.")
-            current_store.put_setting("live_armed", True, _now_ms())
+            armed_at = _now_ms()
+            current_store.put_setting("live_armed", True, armed_at)
+            current_store.put_setting(
+                "live_arm_expires_at_ms", armed_at + LIVE_ARM_WINDOW_MS, armed_at
+            )
             settings = settings.model_copy(update={"trading_mode": "live"})
+            try:
+                from core.execution.live_service import LiveTradeService
+
+                await LiveTradeService(
+                    current_store, request.app.state.vault, settings
+                ).initialize_live_risk_baseline()
+            except Exception as exc:
+                current_store.put_setting("live_armed", False, armed_at)
+                current_store.put_setting("live_arm_expires_at_ms", 0, armed_at)
+                raise HTTPException(
+                    status_code=503,
+                    detail="اتصال Base یا قراردادهای Router/Quoter قابل اعتبارسنجی نیست.",
+                ) from exc
             _event(current_store, "live_mode_armed", {"operator": request.state.operator}, "critical")
         else:
-            current_store.put_setting("live_armed", False, _now_ms())
+            disarmed_at = _now_ms()
+            current_store.put_setting("live_armed", False, disarmed_at)
+            current_store.put_setting("live_arm_expires_at_ms", 0, disarmed_at)
             settings = settings.model_copy(
                 update={"trading_mode": "paper", "automation_enabled": False}
             )
@@ -503,15 +586,25 @@ def create_app(
         action = payload.action
         if action == "start":
             if settings.trading_mode == "live":
+                if current_store.live_executions(1, unresolved_only=True):
+                    raise HTTPException(
+                        status_code=409,
+                        detail="Worker تا نهایی‌شدن تراکنش قبلی Live اجازه شروع ندارد.",
+                    )
+                arm_expiry = current_store.get_setting("live_arm_expires_at_ms")
                 if (
                     os.getenv("LIVE_TRADING_FEATURE_ENABLED", "false").lower() != "true"
                     or current_store.get_setting("live_armed") is not True
+                    or type(arm_expiry) is not int
+                    or arm_expiry <= _now_ms()
                 ):
                     raise HTTPException(status_code=423, detail="Live mode در وضعیت امن قفل شده است.")
             settings = settings.model_copy(update={"automation_enabled": True})
         elif action in {"stop", "kill"}:
             settings = settings.model_copy(update={"automation_enabled": False, "trading_mode": "paper"})
-            current_store.put_setting("live_armed", False, _now_ms())
+            disarmed_at = _now_ms()
+            current_store.put_setting("live_armed", False, disarmed_at)
+            current_store.put_setting("live_arm_expires_at_ms", 0, disarmed_at)
         elif action == "pause":
             current_store.put_setting("risk_paused", True, _now_ms())
         elif action == "resume":
@@ -535,6 +628,19 @@ def create_app(
         current_store = get_store(request)
         settings = _safe_settings(current_store)
         secrets_set = current_store.secret_names()
+        live_arm_expiry = current_store.get_setting("live_arm_expires_at_ms")
+        live_monitor_status = current_store.get_setting("live_risk_monitor_last_status")
+        live_monitor_heartbeat = current_store.get_setting("live_risk_monitor_heartbeat_ms")
+        live_monitor_age = (
+            max(0, _now_ms() - live_monitor_heartbeat)
+            if type(live_monitor_heartbeat) is int else None
+        )
+        live_monitor_max_age = max(90_000, settings.market_poll_interval_seconds * 2_000)
+        live_monitor_healthy = (
+            isinstance(live_monitor_status, dict)
+            and live_monitor_age is not None
+            and live_monitor_age <= live_monitor_max_age
+        )
         snapshot = current_store.latest_snapshot(settings.pool_address) if settings.pool_address else None
         account = current_store.paper_account("default")
         paper: dict[str, Any] | None = None
@@ -598,7 +704,22 @@ def create_app(
                 "worker_heartbeat_ms": current_store.get_setting("worker_heartbeat_ms"),
                 "worker_error": current_store.get_setting("worker_last_error"),
                 "live_feature_enabled": os.getenv("LIVE_TRADING_FEATURE_ENABLED", "false").lower() == "true",
-                "live_armed": current_store.get_setting("live_armed") is True,
+                "live_armed": (
+                    current_store.get_setting("live_armed") is True
+                    and type(live_arm_expiry) is int
+                    and live_arm_expiry > _now_ms()
+                    and os.getenv("LIVE_TRADING_FEATURE_ENABLED", "false").lower() == "true"
+                ),
+                "live_arm_expires_at_ms": live_arm_expiry,
+                "live_risk_monitor": {
+                    "healthy": live_monitor_healthy,
+                    "heartbeat_age_ms": live_monitor_age,
+                    "max_age_ms": live_monitor_max_age,
+                    "last_status": (
+                        live_monitor_status
+                        if isinstance(live_monitor_status, dict) else None
+                    ),
+                },
                 "secret_status": {
                     "base_rpc_url": "BASE_RPC_URL" in secrets_set,
                     "wallet_private_key": "WALLET_PRIVATE_KEY" in secrets_set,
@@ -628,6 +749,8 @@ def create_app(
                 "expected_amount_out": quote.get("expected_amount_out"),
                 "token_out": quote.get("token_out"),
                 "minimum_amount_out": quote.get("minimum_amount_out"),
+                "estimated_slippage_bps": value.get("context", {}).get("estimated_slippage_bps"),
+                "active_quote_liquidity_estimate": value.get("context", {}).get("active_quote_liquidity_estimate"),
                 "wallet_address": quote.get("wallet_address"),
                 "expires_at_ms": value.get("expires_at_ms"),
                 "risk_approved": response_value.get("approved") is True,
@@ -636,11 +759,61 @@ def create_app(
                 "approval_transaction_hash": value.get("approval_transaction_hash"),
             }
 
+        arm_expires_at = current_store.get_setting("live_arm_expires_at_ms")
+        arm_valid = (
+            current_store.get_setting("live_armed") is True
+            and type(arm_expires_at) is int
+            and arm_expires_at > _now_ms()
+            and os.getenv("LIVE_TRADING_FEATURE_ENABLED", "false").lower() == "true"
+        )
         return {
             "mode": _safe_settings(current_store).trading_mode,
+            "live_armed": arm_valid,
+            "live_arm_expires_at_ms": arm_expires_at,
             "operator_quote": public_quote(pending),
             "worker_quote": public_quote(worker_pending),
         }
+
+    @app.get("/api/live/operations")
+    async def live_operations(
+        request: Request, limit: int = 50
+    ) -> dict[str, Any]:
+        authenticate(request)
+        if not 1 <= limit <= 200:
+            raise HTTPException(status_code=422, detail="limit must be between 1 and 200")
+        current_store = get_store(request)
+        operator = str(request.state.operator)
+        operations = [
+            operation
+            for operation in current_store.live_executions(limit, unresolved_only=True)
+            if operation["owner"] in {operator, "worker"}
+        ]
+        return {"operations": operations}
+
+    @app.post("/api/live/reconcile")
+    async def live_reconcile(
+        payload: LiveReconcileRequest, request: Request
+    ) -> dict[str, Any]:
+        authenticate_mutation(request)
+        current_store = get_store(request)
+        from core.execution.live_service import LiveTradeService
+
+        service = LiveTradeService(
+            current_store, request.app.state.vault, _safe_settings(current_store)
+        )
+        try:
+            # This route is read-only against Base RPC and never broadcasts a transaction.
+            return await service.reconcile_operation(
+                operation_id=payload.operation_id,
+                owner=str(request.state.operator),
+            )
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except Exception as exc:
+            LOGGER.exception("live transaction reconciliation failed")
+            raise HTTPException(
+                status_code=503, detail="Live reconciliation service is unavailable."
+            ) from exc
 
     @app.post("/api/live/quote")
     async def live_quote(payload: LiveQuoteRequest, request: Request) -> dict[str, Any]:
@@ -724,6 +897,127 @@ def create_app(
             LOGGER.exception("live transaction execution failed")
             raise HTTPException(status_code=503, detail="Live execution service is unavailable.") from exc
 
+    @app.post("/api/market-data/backfill")
+    async def backfill_market_data(
+        payload: BackfillRequest, request: Request
+    ) -> dict[str, Any]:
+        authenticate_mutation(request)
+        current_store = get_store(request)
+        settings = _safe_settings(current_store)
+        if not settings.pool_address or not settings.base_token_address:
+            raise HTTPException(
+                status_code=409,
+                detail="ابتدا Pool و Base Token را در تنظیمات انتخاب کنید.",
+            )
+        from core.market_data.geckoterminal import GeckoTerminalOhlcvAdapter
+
+        try:
+            async with GeckoTerminalOhlcvAdapter(
+                max_requests_per_minute=10,
+                max_retries=1,
+            ) as adapter:
+                batches = await adapter.fetch_history(
+                    settings.pool_address,
+                    timeframe="minute",
+                    aggregate=1,
+                    total_limit=payload.limit,
+                    page_size=payload.page_size,
+                )
+            stored_pages = 0
+            stored_candles = 0
+            for batch in batches:
+                if batch.chain_id != 8453:
+                    raise RuntimeError("historical provider returned a non-Base chain")
+                if batch.base_token_address.lower() != settings.base_token_address.lower():
+                    raise RuntimeError("historical provider base token does not match configured market")
+                if batch.quote_token_address.lower() != settings.quote_token_address.lower():
+                    raise RuntimeError("historical provider quote token does not match configured market")
+                if current_store.store_ohlcv_batch(batch):
+                    stored_pages += 1
+                    stored_candles += len(batch.candles)
+            candles = current_store.load_closed_candles(
+                chain_id=8453,
+                pool_address=settings.pool_address,
+                timeframe="minute",
+                aggregate=1,
+                as_of_ms=_now_ms(),
+                limit=payload.limit,
+            )
+        except Exception as exc:
+            LOGGER.exception("historical market backfill failed")
+            raise HTTPException(
+                status_code=502,
+                detail="دریافت یا ذخیره تاریخچه بازار ناموفق بود.",
+            ) from exc
+        _event(
+            current_store,
+            "market_data_backfill_completed",
+            {
+                "requested_limit": payload.limit,
+                "page_size": payload.page_size,
+                "pages_received": len(batches),
+                "pages_stored": stored_pages,
+                "candles_stored": stored_candles,
+                "candles_available": len(candles),
+                "oldest_bucket_start_ms": candles[0].bucket_start_ms if candles else None,
+                "newest_bucket_start_ms": candles[-1].bucket_start_ms if candles else None,
+            },
+        )
+        return {
+            "pages_received": len(batches),
+            "pages_stored": stored_pages,
+            "candles_stored": stored_candles,
+            "candles_available": len(candles),
+            "oldest_bucket_start_ms": candles[0].bucket_start_ms if candles else None,
+            "newest_bucket_start_ms": candles[-1].bucket_start_ms if candles else None,
+        }
+
+    @app.post("/api/backtests/walk-forward")
+    async def run_walk_forward_backtest(
+        payload: WalkForwardRequest, request: Request
+    ) -> dict[str, Any]:
+        authenticate_mutation(request)
+        current_store = get_store(request)
+        settings = _safe_settings(current_store)
+        if not settings.pool_address:
+            raise HTTPException(status_code=409, detail="ابتدا Pool را تنظیم کنید.")
+        candles = current_store.load_closed_candles(
+            chain_id=8453,
+            pool_address=settings.pool_address,
+            timeframe="minute",
+            aggregate=1,
+            as_of_ms=_now_ms(),
+            limit=payload.limit,
+        )
+        from core.backtesting.engine import BacktestEngine
+        from core.backtesting.walk_forward import run_walk_forward
+
+        try:
+            report = run_walk_forward(
+                BacktestEngine.from_runtime_settings(
+                    settings.model_copy(update={"strategy_id": payload.strategy_id}),
+                    pool_liquidity_quote_assumption=payload.pool_liquidity_quote_assumption,
+                ),
+                candles,
+                training_bars=payload.training_bars,
+                test_bars=payload.test_bars,
+                folds=payload.folds,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        _event(
+            current_store,
+            "walk_forward_backtest_completed",
+            {
+                "folds": payload.folds,
+                "total_bars": report.total_bars,
+                "total_fills": report.total_fills,
+                "mean_fold_return_fraction": report.mean_fold_return_fraction,
+                "worst_fold_drawdown_fraction": report.worst_fold_drawdown_fraction,
+            },
+        )
+        return report.to_dict()
+
     @app.get("/api/events")
     async def get_events(
         request: Request, limit: int = 100
@@ -752,7 +1046,10 @@ def create_app(
             raise HTTPException(status_code=409, detail="برای بک‌تست حداقل ۴۰ کندل بسته لازم است.")
         from core.backtesting.engine import BacktestEngine
         try:
-            report = BacktestEngine.from_runtime_settings(settings).run(candles)
+            report = BacktestEngine.from_runtime_settings(
+                settings.model_copy(update={"strategy_id": payload.strategy_id}),
+                pool_liquidity_quote_assumption=payload.pool_liquidity_quote_assumption,
+            ).run(candles)
         except Exception as exc:
             LOGGER.exception("backtest failed")
             raise HTTPException(status_code=422, detail="اجرای بک‌تست با داده/تنظیمات فعلی ممکن نشد.") from exc

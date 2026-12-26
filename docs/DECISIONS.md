@@ -43,3 +43,51 @@ These numeric assumptions are configurable and may be revised before the first p
 **Status:** Accepted.
 
 Keep the minimal V1 contract available for compatibility, but use V2 for full MVP risk checks. V2 explicitly carries current and projected per-asset and total exposure, current daily loss, current drawdown, pool liquidity, market-data age, pause state, and a reduce-only intent flag. Python reference and Rust validator must use identical field semantics and deterministic rejection priority. Invalid numeric inputs or invalid risk configuration fail closed as `invalid_input`. A strictly exposure-reducing exit may bypass new-risk pause, daily-loss, drawdown and projected exposure ceilings, but must still satisfy freshness, order size, liquidity, and slippage checks. No strategy code can set reduce-only without supplying current and lower projected exposure values.
+
+
+## ADR-008: Operator-armed Live execution and on-chain reconciliation
+**Status:** Implemented in an isolated review branch; deployment and activation remain blocked.
+
+- Paper is the default mode. The server-side `LIVE_TRADING_FEATURE_ENABLED` flag remains an independent hard kill switch and defaults to false.
+- An authenticated operator must stop automation, explicitly select Live, and enter the exact confirmation phrase. The arm lease expires after 15 minutes. Re-arming requires a fresh confirmation. Selecting Live never turns automation on; starting automatic execution is a separate operator action.
+- Manual and automatic Live paths re-check the server gate, mode, automation state (for automatic execution) and unexpired arm lease immediately before the raw transaction is offered to the RPC.
+- Every signer wallet is serialized through a persistent wallet lock. Each approval/swap/signal has a persistent idempotency claim. A signed transaction hash is computed locally and persisted before RPC broadcast. A persistence failure aborts before sending.
+- An ambiguous or unseen transaction hash stays locked. Reconciliation is a read-only Base RPC operation. The wallet lock is released only after the receipt block is at or below Base's `finalized` head and its block hash matches canonical history. An RPC that has not seen a hash is not proof that broadcast failed and never authorizes an automatic retry.
+- Only a claim that is proven to have failed before signing can be released for retry. The optional Live pilot still requires separate owner approval, an independent security review, verified contract addresses/token behavior, and monitored operational readiness. This ADR does not authorize funding a wallet or sending real transactions.
+
+
+## ADR-009: Verified Base V3 market identity and bounded transaction cost
+**Status:** Implemented in review branch; deployment/activation remain blocked.
+
+- Live requires a configured Base Uniswap V3 Factory, Pool, base token, quote token, fee tier, Router and Quoter.
+- Before signing capability is exposed, the Factory's `getPool(tokenA, tokenB, fee)` result must match the configured Pool; Pool token0/token1/fee must match; Router and Quoter must report the same Factory. All addresses must contain contract code on Base.
+- The owner must configure both a maximum fee per gas in Gwei and a maximum total transaction gas cost. The total ceiling is applied to `gas_limit × max_fee_per_gas` before signing. Both defaults are zero; Live remains locked until both are explicitly set.
+- These checks establish on-chain address consistency, not independent source-code verification, security of immutable bytecode, token safety or a funded integration-test result.
+
+## ADR-010: Split web/API/worker deployment and verifiable Paper ledger recovery
+**Status:** Implemented in review branch; deployment and operational restore drill remain pending.
+
+- Serve the static dashboard through Vercel. All browser API calls use a same-origin Vercel function that forwards only /api/* requests to a fixed HTTPS API_ORIGIN, forwarding session/CSRF cookies and returning separate Set-Cookie headers.
+- Run FastAPI as a Render Web service with RUN_WORKER=false. Run the long-lived market/Paper worker as a separate Render Background Worker. Both must share one PostgreSQL database and one generated APP_ENCRYPTION_KEY environment group.
+- The Render Worker plan in the Blueprint is billable; no zero-cost Worker is promised. The first Blueprint sync requires workspace and plan review and explicit owner approval. No resource is created by this code change.
+- Paper ledger export replays the chain before export, writes a private non-overwriting file and includes a checksummed manifest. Restore validates the export and semantics in a disposable database before importing the event chain atomically into the target.
+- The Paper ledger export does not contain market history, runtime settings, encrypted secrets, database roles or the encryption key. It is not a full Postgres disaster-recovery backup.
+
+
+## ADR-011: Base L2 transaction settlement uses the finalized block tag
+**Status:** Implemented in review branch; production validation still required.
+
+- A fixed number of Base L2 blocks is not a finality guarantee. Base block production is approximately 200 ms per canonical block after the November 2026 Denim upgrade.
+- A Live operation is not terminal merely because it has a receipt or a fixed number of L2 descendants. The reconciliation client must read Base `safe` and `finalized` block tags and verify that the receipt's block hash matches the canonical block at that height.
+- If the receipt block is above the `finalized` head, it remains included-but-unfinalized and the wallet stays locked. If the receipt/canonical block hash differs, it remains unresolved. If the RPC lacks `safe`/`finalized` support, reconciliation fails closed and the wallet stays locked.
+- A receipt is marked confirmed/reverted only once its block is at or below Base's `finalized` head. No automatic rebroadcast is permitted from this path.
+
+
+## ADR-012: Experimental strategies remain outside the Paper runtime until evaluation gates pass
+**Status:** Implemented in review branch; strategy evaluation and Paper gates remain pending.
+
+- The MVP Paper evaluation is intended to measure Baseline Momentum under a fixed configuration. Introducing a second strategy before the required Phase 15 observation would confound that baseline evaluation.
+- RuntimeSettings and the Paper Worker therefore accept Baseline Momentum only. The API runtime settings schema rejects experimental strategy IDs, and the Worker has an independent fail-closed check.
+- Range Mean-Reversion `0.1.0-research` remains a fixed-parameter prototype for historical Backtest/Walk-forward only. Backtest endpoints pass the selected research ID into a scoped engine copy; it is not persisted as a runtime strategy and cannot be executed by the Worker.
+- Each later strategy must pass independent out-of-sample, strategy-specific Paper and regime-coverage gates before it can enter the Paper runtime.
+- Signal events retain strategy ID/version, parameter hash, feature snapshot ID and source candle ID for research provenance.

@@ -190,3 +190,66 @@ async def test_invalid_request_is_rejected_before_network() -> None:
             await adapter.fetch_candles(POOL, aggregate=2)
         with pytest.raises(ValueError):
             await adapter.fetch_candles(POOL, limit=1001)
+
+
+@pytest.mark.asyncio
+async def test_fetch_history_uses_decreasing_cursor_and_returns_oldest_first() -> None:
+    seen_cursors: list[int | None] = []
+
+    async def _handler(request: httpx.Request) -> httpx.Response:
+        cursor = (
+            int(request.url.params["before_timestamp"])
+            if "before_timestamp" in request.url.params
+            else None
+        )
+        seen_cursors.append(cursor)
+        if cursor is None:
+            rows = [
+                [1_800_000_120, "1.25", "1.35", "1.20", "1.30", "1"],
+                [1_800_000_060, "1.20", "1.30", "1.10", "1.25", "1"],
+            ]
+        else:
+            rows = [
+                [1_800_000_000, "1.10", "1.20", "1.00", "1.20", "1"],
+                [1_799_999_940, "1.00", "1.15", "0.95", "1.10", "1"],
+            ]
+        return httpx.Response(200, json=payload(rows=rows))
+
+    adapter = make_adapter(_handler)
+    async with adapter._client:
+        batches = await adapter.fetch_history(POOL, total_limit=4, page_size=2)
+
+    assert len(batches) == 2
+    assert seen_cursors == [None, 1_800_000_060]
+    assert [
+        candle.bucket_start_ms
+        for batch in batches
+        for candle in batch.candles
+    ] == [
+        1_799_999_940_000,
+        1_800_000_000_000,
+        1_800_000_060_000,
+        1_800_000_120_000,
+    ]
+
+
+@pytest.mark.asyncio
+async def test_fetch_history_rejects_non_decreasing_page_cursor() -> None:
+    calls = 0
+
+    async def _handler(_: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(
+            200,
+            json=payload(rows=[
+                [1_800_000_060, "1.25", "1.35", "1.20", "1.30", "1"],
+                [1_800_000_000, "1.20", "1.30", "1.10", "1.25", "1"],
+            ]),
+        )
+
+    adapter = make_adapter(_handler)
+    async with adapter._client:
+        with pytest.raises(GeckoTerminalPayloadError, match="duplicate candles across pages"):
+            await adapter.fetch_history(POOL, total_limit=4, page_size=2)
+    assert calls == 2

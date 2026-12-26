@@ -8,7 +8,7 @@ Start as a modular monolith with explicit module boundaries and event contracts.
 | Component | Initial implementation | Responsibility |
 |---|---|---|
 | Market data adapters | Python | Connect to public Base/RPC and DEX data sources; normalize and validate observations |
-| Strategy/research | Python | Feature generation, baseline momentum signal, experiment and backtest orchestration |
+| Strategy/research | Python | Versioned feature generation, explicit baseline/research strategy registry, regime labels, experiments and backtest orchestration |
 | Risk engine | Rust | Deterministic validation of order intents against hard limits; fail closed |
 | Paper execution | Python initially | Simulate fills, fees, gas, slippage, balances and positions |
 | API | Python | Local operator and read-only query API |
@@ -19,15 +19,15 @@ Start as a modular monolith with explicit module boundaries and event contracts.
 ## 3. Decision flow
 1. Market adapter emits a timestamped, source-labelled observation.
 2. Data-quality checks reject malformed or stale inputs.
-3. Feature pipeline builds a versioned feature snapshot.
-4. Strategy emits an order proposal or explicit no-trade decision.
+3. Feature pipeline builds a versioned feature snapshot, including regime descriptors.
+4. An explicitly selected, versioned strategy emits an order proposal or explicit no-trade decision.
 5. Rust risk engine validates proposal and current portfolio state.
 6. Rejected proposals are recorded with reason codes.
 7. Approved proposals go only to paper execution in MVP.
 8. Paper execution emits simulated order/fill/ledger events.
 9. API and dashboard read persisted event/portfolio state.
 
-Strategy code cannot call execution directly. The only route to execution passes through the risk gate.
+Strategy code cannot call execution directly. The only route to execution passes through the risk gate. The optional Range Mean-Reversion prototype is Paper/backtest-only; Live accepts only Baseline Momentum.
 
 ## 4. Python ↔ Rust boundary
 - Define small, versioned contracts for market snapshot, portfolio snapshot, order intent, risk limits, and risk decision.

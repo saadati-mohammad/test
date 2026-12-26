@@ -1,0 +1,13 @@
+{
+  "name": "atlas-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Static Persian RTL dashboard with a same-origin API proxy.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node scripts/verify_dashboard_build.mjs",
+    "test": "node --test tests/test_api_proxy.cjs"
+  }
+}

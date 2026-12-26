@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-import secrets
 import sqlite3
+from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
 
@@ -123,6 +123,16 @@ class RuntimeStore:
             )""",
             """CREATE INDEX IF NOT EXISTS idx_runtime_paper_events
                 ON paper_events (account_id, occurred_at_ms, sequence)""",
+            """CREATE TABLE IF NOT EXISTS live_execution_claims (
+                operation_id TEXT PRIMARY KEY, quote_id TEXT NOT NULL, owner TEXT NOT NULL,
+                wallet_address TEXT NOT NULL, operation TEXT NOT NULL, state TEXT NOT NULL,
+                transaction_hash TEXT, created_at_ms BIGINT NOT NULL, updated_at_ms BIGINT NOT NULL
+            )""",
+            "CREATE INDEX IF NOT EXISTS idx_live_execution_quote ON live_execution_claims (quote_id)",
+            """CREATE TABLE IF NOT EXISTS live_wallet_locks (
+                wallet_address TEXT PRIMARY KEY, operation_id TEXT NOT NULL UNIQUE,
+                acquired_at_ms BIGINT NOT NULL
+            )""",
         ]
         with self._connection() as conn:
             for statement in statements:
@@ -331,6 +341,156 @@ class RuntimeStore:
             for row in rows
         ]
 
+    def claim_live_execution(
+        self,
+        *,
+        operation_id: str,
+        quote_id: str,
+        owner: str,
+        wallet_address: str,
+        operation: str,
+        created_at_ms: int,
+    ) -> bool:
+        """Atomically claim a wallet and operation; only proven pre-sign aborts are retryable."""
+        wallet = wallet_address.lower() if isinstance(wallet_address, str) else ""
+        if (
+            not operation_id
+            or len(operation_id) > 256
+            or not quote_id
+            or len(quote_id) > 128
+            or not owner
+            or len(owner) > 128
+            or len(wallet) != 42
+            or not wallet.startswith("0x")
+            or any(char not in "0123456789abcdef" for char in wallet[2:])
+            or operation not in {"swap", "signal", "approval"}
+            or type(created_at_ms) is not int
+            or created_at_ms <= 0
+        ):
+            raise ValueError("live execution claim metadata is invalid")
+        with self._connection() as conn:
+            lock = conn.execute(
+                self._sql(
+                    "INSERT INTO live_wallet_locks (wallet_address, operation_id, acquired_at_ms) "
+                    "VALUES (%s, %s, %s) ON CONFLICT(wallet_address) DO NOTHING"
+                ),
+                (wallet, operation_id, created_at_ms),
+            )
+            if lock.rowcount != 1:
+                return False
+            cursor = conn.execute(
+                self._sql(
+                    "INSERT INTO live_execution_claims "
+                    "(operation_id, quote_id, owner, wallet_address, operation, state, "
+                    "transaction_hash, created_at_ms, updated_at_ms) "
+                    "VALUES (%s, %s, %s, %s, %s, 'claimed', NULL, %s, %s) "
+                    "ON CONFLICT(operation_id) DO UPDATE SET "
+                    "quote_id = excluded.quote_id, owner = excluded.owner, "
+                    "wallet_address = excluded.wallet_address, operation = excluded.operation, "
+                    "state = 'claimed', transaction_hash = NULL, "
+                    "updated_at_ms = excluded.updated_at_ms "
+                    "WHERE live_execution_claims.state = 'aborted'"
+                ),
+                (
+                    operation_id, quote_id, owner, wallet, operation,
+                    created_at_ms, created_at_ms,
+                ),
+            )
+            if cursor.rowcount != 1:
+                conn.execute(
+                    self._sql(
+                        "DELETE FROM live_wallet_locks WHERE wallet_address = %s AND operation_id = %s"
+                    ),
+                    (wallet, operation_id),
+                )
+                return False
+            return True
+
+    def update_live_execution(
+        self,
+        *,
+        operation_id: str,
+        state: str,
+        transaction_hash: str | None,
+        updated_at_ms: int,
+    ) -> None:
+        """Persist a transaction hash and enforce monotonic state transitions."""
+        transitions = {
+            "broadcast_pending": ("claimed",),
+            "submitted": ("broadcast_pending",),
+            "confirmed": ("submitted", "broadcast_pending", "reconciliation_required"),
+            "reverted": ("submitted", "broadcast_pending", "reconciliation_required"),
+            "reconciliation_required": ("broadcast_pending", "submitted"),
+            "already_sufficient": ("claimed",),
+            "aborted": ("claimed",),
+        }
+        if (
+            not operation_id
+            or state not in transitions
+            or type(updated_at_ms) is not int
+            or updated_at_ms <= 0
+        ):
+            raise ValueError("live execution update is invalid")
+        if transaction_hash is not None and (
+            len(transaction_hash) != 66
+            or not transaction_hash.startswith("0x")
+            or any(char not in "0123456789abcdefABCDEF" for char in transaction_hash[2:])
+        ):
+            raise ValueError("transaction hash must be a 32-byte hex hash")
+        allowed = transitions[state]
+        placeholders = ", ".join(["%s"] * len(allowed))
+        statement = (
+            "UPDATE live_execution_claims SET state = %s, transaction_hash = %s, "
+            f"updated_at_ms = %s WHERE operation_id = %s AND state IN ({placeholders}) "
+            "AND (transaction_hash IS NULL OR transaction_hash = %s)"
+        )
+        with self._connection() as conn:
+            cursor = conn.execute(
+                self._sql(statement),
+                (
+                    state, transaction_hash, updated_at_ms, operation_id,
+                    *allowed, transaction_hash,
+                ),
+            )
+            if cursor.rowcount != 1:
+                raise RuntimeStoreError("live execution claim is missing or state transition is invalid")
+            if state in {"confirmed", "reverted", "already_sufficient", "aborted"}:
+                conn.execute(
+                    self._sql("DELETE FROM live_wallet_locks WHERE operation_id = %s"),
+                    (operation_id,),
+                )
+
+    def live_execution(self, operation_id: str) -> dict[str, Any] | None:
+        with self._connection() as conn:
+            row = conn.execute(
+                self._sql(
+                    "SELECT operation_id, quote_id, owner, wallet_address, operation, state, transaction_hash, "
+                    "created_at_ms, updated_at_ms FROM live_execution_claims "
+                    "WHERE operation_id = %s"
+                ),
+                (operation_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def live_executions(self, limit: int = 50, *, unresolved_only: bool = True) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 200:
+            raise ValueError("limit must be between 1 and 200")
+        where = (
+            "WHERE state IN ('claimed', 'broadcast_pending', 'submitted', 'reconciliation_required')"
+            if unresolved_only else ""
+        )
+        with self._connection() as conn:
+            rows = conn.execute(
+                self._sql(
+                    "SELECT operation_id, quote_id, owner, wallet_address, operation, state, "
+                    "transaction_hash, created_at_ms, updated_at_ms "
+                    f"FROM live_execution_claims {where} "
+                    "ORDER BY updated_at_ms DESC, operation_id DESC LIMIT %s"
+                ),
+                (limit,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def save_snapshot(self, snapshot: dict[str, Any]) -> None:
         snapshot_id = str(uuid5(NAMESPACE_URL, json.dumps(snapshot, sort_keys=True)))
         with self._connection() as conn:
@@ -448,7 +608,7 @@ class RuntimeStore:
         )
         previous_hash = "0" * 64
         event_hash = hashlib.sha256(
-            f"{account_id}|1|{created_at_ms}|account_opened|{payload_json}|{previous_hash}".encode("utf-8")
+            f"{account_id}|1|{created_at_ms}|account_opened|{payload_json}|{previous_hash}".encode()
         ).hexdigest()
         with self._connection() as conn:
             conn.execute(
@@ -500,7 +660,7 @@ class RuntimeStore:
             sequence = int(latest["sequence"]) + 1
             previous_hash = str(latest["event_hash"])
             event_hash = hashlib.sha256(
-                f"{account_id}|{sequence}|{occurred_at_ms}|{event_type}|{payload_json}|{previous_hash}".encode("utf-8")
+                f"{account_id}|{sequence}|{occurred_at_ms}|{event_type}|{payload_json}|{previous_hash}".encode()
             ).hexdigest()
             conn.execute(
                 self._sql(
@@ -546,6 +706,121 @@ class RuntimeStore:
                 (account_id,),
             ).fetchone()
             return int(row["count"])
+
+    def restore_paper_account(
+        self,
+        *,
+        account: dict[str, Any],
+        events: list[dict[str, Any]],
+    ) -> None:
+        """Restore one verified paper account and its full event chain atomically."""
+        required_account = {
+            "account_id", "quote_currency", "initial_cash_quote", "config_hash", "created_at_ms"
+        }
+        if set(account) != required_account or not events:
+            raise ValueError("paper restore account metadata or event list is invalid")
+        account_id = account["account_id"]
+        currency = account["quote_currency"]
+        initial_cash = account["initial_cash_quote"]
+        config_hash = account["config_hash"]
+        created_at_ms = account["created_at_ms"]
+        if (
+            not isinstance(account_id, str)
+            or not account_id
+            or not isinstance(currency, str)
+            or not currency
+            or not isinstance(initial_cash, str)
+            or not isinstance(config_hash, str)
+            or len(config_hash) != 64
+            or any(char not in "0123456789abcdef" for char in config_hash.lower())
+            or type(created_at_ms) is not int
+            or created_at_ms <= 0
+        ):
+            raise ValueError("paper restore account metadata is invalid")
+
+        previous_hash = "0" * 64
+        prior_timestamp = 0
+        for expected_sequence, event in enumerate(events, start=1):
+            required_event = {
+                "account_id", "sequence", "occurred_at_ms", "event_type",
+                "payload_json", "previous_hash", "event_hash",
+            }
+            if set(event) != required_event:
+                raise ValueError("paper restore event has unexpected fields")
+            if (
+                event["account_id"] != account_id
+                or type(event["sequence"]) is not int
+                or event["sequence"] != expected_sequence
+                or type(event["occurred_at_ms"]) is not int
+                or event["occurred_at_ms"] < prior_timestamp
+                or not isinstance(event["event_type"], str)
+                or not isinstance(event["payload_json"], str)
+                or event["previous_hash"] != previous_hash
+            ):
+                raise ValueError("paper restore event sequence or metadata is invalid")
+            try:
+                payload = json.loads(event["payload_json"])
+            except (TypeError, ValueError) as exc:
+                raise ValueError("paper restore event payload is invalid JSON") from exc
+            if not isinstance(payload, dict):
+                raise ValueError("paper restore event payload must be a JSON object")
+            digest = hashlib.sha256(
+                (
+                    f"{account_id}|{expected_sequence}|{event['occurred_at_ms']}|"
+                    f"{event['event_type']}|{event['payload_json']}|{previous_hash}"
+                ).encode()
+            ).hexdigest()
+            if event["event_hash"] != digest:
+                raise ValueError("paper restore event hash chain is invalid")
+            if expected_sequence == 1:
+                if (
+                    event["event_type"] != "account_opened"
+                    or event["occurred_at_ms"] != created_at_ms
+                    or payload != {
+                        "quote_currency": currency.upper(),
+                        "initial_cash_quote": initial_cash,
+                        "config_hash": config_hash.lower(),
+                    }
+                ):
+                    raise ValueError("paper restore genesis does not match account metadata")
+            previous_hash = digest
+            prior_timestamp = event["occurred_at_ms"]
+
+        with self._connection() as conn:
+            existing = conn.execute(
+                self._sql("SELECT 1 FROM paper_accounts WHERE account_id = %s"),
+                (account_id,),
+            ).fetchone()
+            if existing is not None:
+                raise RuntimeStoreError("paper account already exists; restore was not applied")
+            orphaned = conn.execute(
+                self._sql("SELECT 1 FROM paper_events WHERE account_id = %s LIMIT 1"),
+                (account_id,),
+            ).fetchone()
+            if orphaned is not None:
+                raise RuntimeStoreError("orphaned paper events exist; restore was not applied")
+            conn.execute(
+                self._sql(
+                    "INSERT INTO paper_accounts "
+                    "(account_id, quote_currency, initial_cash_quote, config_hash, created_at_ms) "
+                    "VALUES (%s, %s, %s, %s, %s)"
+                ),
+                (account_id, currency.upper(), initial_cash, config_hash.lower(), created_at_ms),
+            )
+            for event in events:
+                conn.execute(
+                    self._sql(
+                        "INSERT INTO paper_events "
+                        "(account_id, sequence, occurred_at_ms, event_type, payload_json, "
+                        "previous_hash, event_hash) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, %s)"
+                    ),
+                    (
+                        event["account_id"], event["sequence"], event["occurred_at_ms"],
+                        event["event_type"], event["payload_json"], event["previous_hash"],
+                        event["event_hash"],
+                    ),
+                )
 
     def close(self) -> None:
         return None

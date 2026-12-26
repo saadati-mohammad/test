@@ -6,7 +6,6 @@ import hashlib
 import json
 import math
 from dataclasses import asdict, dataclass
-from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -18,7 +17,13 @@ from core.risk_reference import (
     RiskEngineLimitsV2,
     validate_v2,
 )
-from core.strategies.momentum import MomentumParameters, evaluate_momentum_signal
+from core.strategies.mean_reversion import MeanReversionParameters
+from core.strategies.momentum import MomentumParameters
+from core.strategies.registry import (
+    StrategyParameters,
+    evaluate_strategy_signal,
+    strategy_version,
+)
 
 ZERO = Decimal("0")
 ONE = Decimal("1")
@@ -61,6 +66,8 @@ class BacktestConfig:
     daily_loss_limit: Decimal = Decimal("50")
     max_drawdown_fraction: Decimal = Decimal("0.05")
     min_pool_liquidity: Decimal = Decimal("250000")
+    strategy_id: str = "baseline-momentum"
+    pool_liquidity_quote_assumption: Decimal | None = None
     max_slippage_bps: Decimal = Decimal("75")
     max_fills: int = 100_000
     annualization_periods: int = 525_600
@@ -83,12 +90,23 @@ class BacktestConfig:
             value = getattr(self, field)
             if not isinstance(value, Decimal) or not value.is_finite() or value < ZERO:
                 raise ValueError(f"{field} must be non-negative and finite")
+        if self.strategy_id not in {"baseline-momentum", "range-mean-reversion"}:
+            raise ValueError("unsupported strategy_id")
         if self.max_order_fraction > ONE or self.max_drawdown_fraction > ONE:
             raise ValueError("order and drawdown fractions cannot exceed 1")
         if self.max_asset_exposure > self.max_total_exposure:
             raise ValueError("asset exposure cannot exceed total exposure")
         if self.taker_fee_bps >= BPS or self.adverse_slippage_bps >= BPS:
             raise ValueError("fee and adverse slippage must be below 10000 bps")
+        if (
+            self.pool_liquidity_quote_assumption is not None
+            and (
+                not isinstance(self.pool_liquidity_quote_assumption, Decimal)
+                or not self.pool_liquidity_quote_assumption.is_finite()
+                or self.pool_liquidity_quote_assumption <= ZERO
+            )
+        ):
+            raise ValueError("pool_liquidity_quote_assumption must be positive and finite when set")
         if self.max_fills <= 0 or self.annualization_periods <= 0:
             raise ValueError("max_fills and annualization_periods must be positive")
 
@@ -133,6 +151,12 @@ class BacktestMetrics:
     buy_and_hold_return_fraction: float
     max_drawdown_fraction: float
     sharpe_ratio: float | None
+    annualized_volatility: float | None
+    sortino_ratio: float | None
+    calmar_ratio: float | None
+    total_turnover_quote: str
+    average_exposure_fraction: float
+    time_in_market_fraction: float
     buy_fills: int
     sell_fills: int
     profitable_sell_fills: int
@@ -181,6 +205,7 @@ class _Portfolio:
     peak_equity: Decimal
     day_bucket: int
     day_start_equity: Decimal
+    min_daily_equity: Decimal
     max_drawdown: Decimal
 
 
@@ -192,14 +217,23 @@ class BacktestEngine:
         *,
         config: BacktestConfig | None = None,
         feature_config: OhlcvFeatureConfig | None = None,
-        strategy_parameters: MomentumParameters | None = None,
+        strategy_parameters: StrategyParameters | None = None,
     ) -> None:
         self.config = config or BacktestConfig()
         self.feature_config = feature_config or OhlcvFeatureConfig()
-        self.strategy_parameters = strategy_parameters or MomentumParameters()
+        self.strategy_parameters = strategy_parameters or (
+            MomentumParameters()
+            if self.config.strategy_id == "baseline-momentum"
+            else MeanReversionParameters()
+        )
 
     @classmethod
-    def from_runtime_settings(cls, settings: RuntimeSettings) -> BacktestEngine:
+    def from_runtime_settings(
+        cls,
+        settings: RuntimeSettings,
+        *,
+        pool_liquidity_quote_assumption: Decimal | None = None,
+    ) -> BacktestEngine:
         return cls(
             config=BacktestConfig(
                 initial_cash_quote=settings.paper_initial_balance,
@@ -213,6 +247,8 @@ class BacktestEngine:
                 daily_loss_limit=settings.max_daily_loss,
                 max_drawdown_fraction=settings.max_drawdown_fraction,
                 min_pool_liquidity=settings.min_pool_liquidity,
+                strategy_id=settings.strategy_id,
+                pool_liquidity_quote_assumption=pool_liquidity_quote_assumption,
                 max_slippage_bps=settings.max_slippage_bps,
             ),
             feature_config=OhlcvFeatureConfig(
@@ -223,12 +259,16 @@ class BacktestEngine:
                 volatility_window=settings.feature_volatility_window,
                 volume_window=settings.feature_volume_window,
             ),
-            strategy_parameters=MomentumParameters(
-                momentum_entry_threshold=float(settings.momentum_entry_threshold),
-                momentum_exit_threshold=float(settings.momentum_exit_threshold),
-                minimum_volume_ratio=float(settings.min_volume_ratio),
-                maximum_atr_pct=float(settings.max_atr_pct),
-                maximum_realized_volatility=float(settings.max_realized_volatility),
+            strategy_parameters=(
+                MomentumParameters(
+                    momentum_entry_threshold=float(settings.momentum_entry_threshold),
+                    momentum_exit_threshold=float(settings.momentum_exit_threshold),
+                    minimum_volume_ratio=float(settings.min_volume_ratio),
+                    maximum_atr_pct=float(settings.max_atr_pct),
+                    maximum_realized_volatility=float(settings.max_realized_volatility),
+                )
+                if settings.strategy_id == "baseline-momentum"
+                else MeanReversionParameters()
             ),
         )
 
@@ -279,7 +319,12 @@ class BacktestEngine:
                 raise BacktestInputError("volume_quote must be non-negative")
         return history
 
-    def run(self, candles: list[OhlcvCandle] | tuple[OhlcvCandle, ...]) -> BacktestReport:
+    def run(
+        self,
+        candles: list[OhlcvCandle] | tuple[OhlcvCandle, ...],
+        *,
+        evaluation_start_index: int = 0,
+    ) -> BacktestReport:
         history = self._validate_history(candles)
         required = max(
             self.feature_config.slow_window,
@@ -290,9 +335,21 @@ class BacktestEngine:
         )
         if len(history) <= required:
             raise BacktestInputError(f"need more than {required} closed candles")
+        if (
+            type(evaluation_start_index) is not int
+            or evaluation_start_index < 0
+            or evaluation_start_index >= len(history)
+        ):
+            raise BacktestInputError("evaluation_start_index is outside the supplied history")
+        if evaluation_start_index and evaluation_start_index < required:
+            raise BacktestInputError(
+                f"out-of-sample evaluation requires at least {required} warm-up candles"
+            )
+        if len(history) - evaluation_start_index < 2:
+            raise BacktestInputError("out-of-sample window requires at least two candles")
 
         cfg = self.config
-        first = history[0]
+        first = history[evaluation_start_index]
         initial = cfg.initial_cash_quote
         portfolio = _Portfolio(
             cash=initial,
@@ -302,8 +359,9 @@ class BacktestEngine:
             total_fees=ZERO,
             total_gas=ZERO,
             peak_equity=initial,
-            day_bucket=history[0].bucket_start_ms // DAY_MS,
+            day_bucket=first.bucket_start_ms // DAY_MS,
             day_start_equity=initial,
+            min_daily_equity=initial,
             max_drawdown=ZERO,
         )
         fills: list[BacktestFill] = []
@@ -312,25 +370,51 @@ class BacktestEngine:
         pending: Signal | None = None
         for index, candle in enumerate(history):
             bar_open = _decimal(candle.open_quote_per_base, "open")
+            bar_high = _decimal(candle.high_quote_per_base, "high")
+            bar_low = _decimal(candle.low_quote_per_base, "low")
             bar_close = _decimal(candle.close_quote_per_base, "close")
             day = candle.bucket_start_ms // DAY_MS
             if day != portfolio.day_bucket:
                 portfolio.day_bucket = day
                 portfolio.day_start_equity = self._equity(portfolio, bar_open)
+                portfolio.min_daily_equity = portfolio.day_start_equity
 
-            if pending is not None:
+            if pending is not None and index >= evaluation_start_index:
                 self._execute_pending(
                     pending, candle, bar_open, portfolio, fills, rejected
                 )
                 pending = None
 
-            close_equity = self._equity(portfolio, bar_close)
-            portfolio.peak_equity = max(portfolio.peak_equity, close_equity)
+            if index < evaluation_start_index:
+                if index < len(history) - 1 and index >= required - 1:
+                    close_at = candle.bucket_start_ms + candle.interval_seconds * 1000
+                    start = max(0, index - required + 1)
+                    features = compute_ohlcv_features(
+                        history[start:index + 1],
+                        as_of_ms=close_at,
+                        config=self.feature_config,
+                    )
+                    pending = evaluate_strategy_signal(
+                        self.config.strategy_id,
+                        features,
+                        candle,
+                        parameters=self.strategy_parameters,
+                        has_position=False,
+                    )
+                continue
+
+            # Conservative OHLC path assumption: the bar high occurs before its low.
+            # OHLC candles do not reveal the true order of intrabar extrema.
+            intrabar_peak_equity = self._equity(portfolio, bar_high)
+            portfolio.peak_equity = max(portfolio.peak_equity, intrabar_peak_equity)
+            adverse_equity = self._equity(portfolio, bar_low)
+            portfolio.min_daily_equity = min(portfolio.min_daily_equity, adverse_equity)
             drawdown = (
-                max(ZERO, (portfolio.peak_equity - close_equity) / portfolio.peak_equity)
+                max(ZERO, (portfolio.peak_equity - adverse_equity) / portfolio.peak_equity)
                 if portfolio.peak_equity > ZERO else ZERO
             )
             portfolio.max_drawdown = max(portfolio.max_drawdown, drawdown)
+            close_equity = self._equity(portfolio, bar_close)
             position_value = portfolio.quantity * bar_close
             equity_curve.append(
                 BacktestEquityPoint(
@@ -350,7 +434,8 @@ class BacktestEngine:
                     as_of_ms=close_at,
                     config=self.feature_config,
                 )
-                pending = evaluate_momentum_signal(
+                pending = evaluate_strategy_signal(
+                    self.config.strategy_id,
                     features,
                     candle,
                     parameters=self.strategy_parameters,
@@ -373,13 +458,54 @@ class BacktestEngine:
                 returns.append(float(equity / previous - ONE))
             previous = equity
         sharpe: float | None = None
-        if len(returns) >= 2:
+        annualized_volatility: float | None = None
+        sortino: float | None = None
+        annualized_return: float | None = None
+        if returns:
             mean = math.fsum(returns) / len(returns)
-            variance = math.fsum((value - mean) ** 2 for value in returns) / (len(returns) - 1)
-            deviation = math.sqrt(variance)
-            if deviation > 0:
-                value = mean / deviation * math.sqrt(cfg.annualization_periods)
-                sharpe = value if math.isfinite(value) else None
+            downside_variance = math.fsum(
+                min(value, 0.0) ** 2 for value in returns
+            ) / len(returns)
+            downside_deviation = math.sqrt(downside_variance)
+            if downside_deviation > 0:
+                value = mean / downside_deviation * math.sqrt(cfg.annualization_periods)
+                sortino = value if math.isfinite(value) else None
+            if len(returns) >= 2:
+                variance = math.fsum((value - mean) ** 2 for value in returns) / (len(returns) - 1)
+                deviation = math.sqrt(variance)
+                if deviation > 0:
+                    volatility = deviation * math.sqrt(cfg.annualization_periods)
+                    annualized_volatility = volatility if math.isfinite(volatility) else None
+                    value = mean / deviation * math.sqrt(cfg.annualization_periods)
+                    sharpe = value if math.isfinite(value) else None
+            if final_equity > ZERO and initial > ZERO:
+                try:
+                    cagr = math.pow(float(final_equity / initial), cfg.annualization_periods / len(returns)) - 1.0
+                    annualized_return = cagr if math.isfinite(cagr) else None
+                except (OverflowError, ValueError, ZeroDivisionError):
+                    annualized_return = None
+        calmar = (
+            annualized_return / float(portfolio.max_drawdown)
+            if annualized_return is not None and portfolio.max_drawdown > ZERO
+            else None
+        )
+        total_turnover = sum(
+            (Decimal(fill.notional_quote) for fill in fills), ZERO
+        )
+        exposure_fractions = [
+            float(Decimal(point.position_value_quote) / Decimal(point.equity_quote))
+            if Decimal(point.equity_quote) > ZERO else 0.0
+            for point in equity_curve
+        ]
+        average_exposure = (
+            math.fsum(exposure_fractions) / len(exposure_fractions)
+            if exposure_fractions else 0.0
+        )
+        time_in_market = (
+            sum(1 for point in equity_curve if Decimal(point.position_value_quote) > ZERO)
+            / len(equity_curve)
+            if equity_curve else 0.0
+        )
 
         params_json = json.dumps(
             {key: str(value) for key, value in asdict(self.strategy_parameters).items()},
@@ -391,13 +517,22 @@ class BacktestEngine:
             key: str(value) if isinstance(value, Decimal) else value
             for key, value in asdict(cfg).items()
         }
+        config_payload["evaluation_start_index"] = evaluation_start_index
+        config_payload["training_warmup_bars"] = evaluation_start_index
+        config_payload["evaluation_start_at_ms"] = first.bucket_start_ms
         metrics = BacktestMetrics(
             initial_equity_quote=_money(initial),
             final_equity_quote=_money(final_equity),
             total_return_fraction=_safe_fraction(final_equity - initial, initial),
-            buy_and_hold_return_fraction=self._buy_and_hold_return(history[0], history[-1]),
+            buy_and_hold_return_fraction=self._buy_and_hold_return(first, history[-1]),
             max_drawdown_fraction=float(portfolio.max_drawdown),
             sharpe_ratio=sharpe,
+            annualized_volatility=annualized_volatility,
+            sortino_ratio=sortino,
+            calmar_ratio=calmar,
+            total_turnover_quote=_money(total_turnover),
+            average_exposure_fraction=average_exposure,
+            time_in_market_fraction=time_in_market,
             buy_fills=sum(1 for fill in fills if fill.action == "buy"),
             sell_fills=len(sell_fills),
             profitable_sell_fills=len(winning),
@@ -409,6 +544,24 @@ class BacktestEngine:
             open_position_quantity=_money(portfolio.quantity),
             open_position_market_value_quote=_money(portfolio.quantity * final_price),
         )
+        assumptions = [
+            "Signals are evaluated after a complete candle and fills occur at the next candle open.",
+            "Fee, adverse slippage and gas are model assumptions, not historical execution facts.",
+            "Intrabar drawdown assumes the bar high occurs before its low; OHLC data cannot establish that ordering.",
+            "The Python V2 risk reference mirrors the Rust policy for research replay; live/paper worker authorization uses the Rust executable.",
+            "No historical MEV, exact reserve curve, transaction inclusion delay, reorg or failed transaction model is inferred.",
+            "An open position is marked to the final close and is not forcibly liquidated.",
+            "Sharpe, Sortino, volatility and CAGR use the configured annualization periods and are unstable on short or serially correlated samples.",
+            "Buy-and-hold benchmark includes the same modeled entry and exit fee, slippage and gas assumptions.",
+        ]
+        if cfg.pool_liquidity_quote_assumption is None:
+            assumptions.append(
+                "No historical per-candle liquidity/depth feed is available; pool-liquidity checks fail closed and related orders are rejected."
+            )
+        else:
+            assumptions.append(
+                "A constant operator-supplied pool-liquidity scenario is applied to every candle; it is not historical observed depth or executable V3 liquidity."
+            )
         return BacktestReport(
             chain_id=first.chain_id,
             pool_address=first.pool_address,
@@ -416,25 +569,18 @@ class BacktestEngine:
             quote_token_address=first.quote_token_address,
             timeframe=first.timeframe,
             aggregate=first.aggregate,
-            start_at_ms=history[0].bucket_start_ms,
+            start_at_ms=first.bucket_start_ms,
             end_at_ms=history[-1].bucket_start_ms + history[-1].interval_seconds * 1000,
-            bars_used=len(history),
-            strategy_id="baseline-momentum",
-            strategy_version="1.0.0",
+            bars_used=len(history) - evaluation_start_index,
+            strategy_id=cfg.strategy_id,
+            strategy_version=strategy_version(cfg.strategy_id),
             parameters_hash=parameter_hash,
             config=config_payload,
             metrics=metrics,
             fills=tuple(fills),
             rejections=tuple(rejected),
             equity_curve=tuple(equity_curve),
-            assumptions=(
-                "Signals are evaluated after a complete candle and fills occur at the next candle open.",
-                "Fee, adverse slippage, gas and pool liquidity are model assumptions, not historical execution facts.",
-                "The Python V2 risk reference mirrors the Rust policy for research replay; live/paper worker authorization uses the Rust executable.",
-                "No historical MEV, exact reserve curve, transaction inclusion delay, reorg or failed transaction model is inferred.",
-                "An open position is marked to the final close and is not forcibly liquidated.",
-                "Annualized Sharpe is a simple per-minute estimate and can be unstable for short or serially correlated samples.",
-            ),
+            assumptions=tuple(assumptions),
         )
 
     def _equity(self, portfolio: _Portfolio, price: Decimal) -> Decimal:
@@ -513,11 +659,15 @@ class BacktestEngine:
             ))
             return
 
-        day_loss = max(ZERO, portfolio.day_start_equity - equity)
-        drawdown = (
+        day_loss = max(
+            ZERO,
+            portfolio.day_start_equity - min(portfolio.min_daily_equity, equity),
+        )
+        current_drawdown = (
             max(ZERO, (portfolio.peak_equity - equity) / portfolio.peak_equity)
             if portfolio.peak_equity > ZERO else ZERO
         )
+        drawdown = max(portfolio.max_drawdown, current_drawdown)
         request = RiskEngineIntentV2(
             notional=float(notional),
             current_asset_exposure=float(current_asset),
@@ -526,7 +676,7 @@ class BacktestEngine:
             proposed_total_exposure=float(proposed_total),
             current_daily_loss=float(day_loss),
             current_drawdown_fraction=float(drawdown),
-            pool_liquidity=float(cfg.min_pool_liquidity),
+            pool_liquidity=float(cfg.pool_liquidity_quote_assumption or ZERO),
             estimated_slippage_bps=float(cfg.adverse_slippage_bps),
             market_data_age_ms=0,
             reduce_only=reduce_only,
@@ -610,5 +760,13 @@ class BacktestEngine:
             ONE + fee_rate
         )
         quantity = available / entry_price
-        final_value = quantity * _decimal(last.close_quote_per_base, "benchmark close")
+        exit_price = _decimal(last.close_quote_per_base, "benchmark close") * (
+            ONE - self.config.adverse_slippage_bps / BPS
+        )
+        gross_exit = quantity * exit_price
+        exit_fee = gross_exit * fee_rate
+        final_value = max(
+            ZERO,
+            gross_exit - exit_fee - self.config.gas_cost_quote_per_side,
+        )
         return _safe_fraction(final_value - starting_cash, starting_cash)

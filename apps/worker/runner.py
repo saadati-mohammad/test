@@ -17,7 +17,6 @@ from uuid import uuid4
 
 from core.app_settings import RuntimeSettings
 from core.contracts.v1 import (
-    RejectReason,
     RiskCheckRequestV2,
     RiskEngineIntentV2,
     RiskEngineLimitsV2,
@@ -31,7 +30,8 @@ from core.paper.ledger import PaperLedger
 from core.risk_engine_client import RustRiskEngineClient
 from core.runtime_store import RuntimeStore
 from core.security import SecretVault
-from core.strategies.momentum import MomentumParameters, evaluate_momentum_signal
+from core.strategies.momentum import MomentumParameters
+from core.strategies.registry import evaluate_strategy_signal
 
 LOGGER = logging.getLogger("crypto_agent.worker")
 RUST_BINARY = os.getenv("RISK_ENGINE_PATH", "./target/release/risk-engine")
@@ -264,7 +264,9 @@ async def _process_new_candle(
         from core.execution.live_service import LiveTradeService
 
         live_service = LiveTradeService(store, vault, settings)
-        live_base_balance, _live_quote_balance = await live_service.wallet_balances()
+        live_base_balance, _live_quote_balance = await live_service.wallet_balances(
+            mark_price=mark_price
+        )
         has_position = live_base_balance > 0
         state = None
         daily_loss = Decimal("0")
@@ -279,21 +281,29 @@ async def _process_new_candle(
         daily_loss, drawdown = _risk_state(store, equity=equity, now_ms=now)
         has_position = state.position_quantity > 0
 
-    params = MomentumParameters(
+    if settings.strategy_id != "baseline-momentum":
+        raise RuntimeError("Paper Worker only permits the baseline-momentum strategy")
+    strategy_parameters = MomentumParameters(
         momentum_entry_threshold=float(settings.momentum_entry_threshold),
         momentum_exit_threshold=float(settings.momentum_exit_threshold),
         minimum_volume_ratio=float(settings.min_volume_ratio),
         maximum_atr_pct=float(settings.max_atr_pct),
         maximum_realized_volatility=float(settings.max_realized_volatility),
     )
-    signal = evaluate_momentum_signal(
+    signal = evaluate_strategy_signal(
+        "baseline-momentum",
         features,
         latest,
-        parameters=params,
+        parameters=strategy_parameters,
         has_position=has_position,
     )
     _event(store, "signal_generated", {
         "signal_id": str(signal.signal_id),
+        "strategy_id": signal.strategy_id,
+        "strategy_version": signal.strategy_version,
+        "parameters_hash": signal.parameters_hash,
+        "feature_snapshot_id": str(signal.feature_snapshot_id),
+        "source_observation_id": str(signal.source_observation_id),
         "action": signal.action.value,
         "confidence": signal.confidence,
         "rationale": signal.rationale,
@@ -316,17 +326,17 @@ async def _process_new_candle(
             "status": result.get("status", "unknown"),
             "retryable": bool(result.get("retryable", False)),
             "transaction_hash": result.get("transaction_hash"),
-        }, "critical" if result.get("status") == "confirmed" else "warning")
+        }, "critical" if result.get("status") in {"submitted", "confirmed"} else "warning")
         if result.get("retryable"):
             return
         store.put_setting("worker_last_processed_candle_id", str(latest.candle_id), now)
         return
 
-    if not store.get_setting("live_armed") is False and settings.trading_mode == "paper":
+    if store.get_setting("live_armed") is not False and settings.trading_mode == "paper":
         # Clear an old arm-state when returning to paper; no trade path reads it.
         store.put_setting("live_armed", False, now)
 
-    quote_liquidity = Decimal(snapshot.quote_reserve_quote)
+    quote_liquidity = Decimal(snapshot.active_quote_liquidity_estimate)
     risk_paused = store.get_setting("risk_paused") is True
     request = build_risk_request(
         settings=settings,
@@ -428,14 +438,26 @@ async def worker_cycle(store: RuntimeStore, vault: SecretVault) -> int:
     store.put_setting("worker_last_error", None, now)
     settings = _settings(store)
 
-    if not settings.automation_enabled:
-        return 15
+    live_arm_expiry = store.get_setting("live_arm_expires_at_ms")
     if settings.trading_mode == "live" and (
         os.getenv("LIVE_TRADING_FEATURE_ENABLED", "false").lower() != "true"
         or store.get_setting("live_armed") is not True
+        or type(live_arm_expiry) is not int
+        or live_arm_expiry <= now
     ):
         _event(store, "live_execution_blocked", {"reason": "live_server_gate_not_armed"}, "critical")
         return max(30, settings.market_poll_interval_seconds)
+    if settings.trading_mode == "live":
+        from core.execution.live_service import LiveTradeService
+
+        monitor = LiveTradeService(store, vault, settings)
+        await monitor.monitor_live_risk()
+        if store.get_setting("risk_paused") is True:
+            return max(15, settings.market_poll_interval_seconds)
+    if not settings.automation_enabled:
+        return 15
+    if settings.trading_mode == "live" and store.live_executions(1, unresolved_only=True):
+        return max(15, settings.market_poll_interval_seconds)
     if not settings.pool_address or not settings.base_token_address:
         _event(store, "worker_configuration_incomplete", {}, "warning")
         return 30
@@ -517,3 +539,26 @@ async def run_worker(store: RuntimeStore, vault: SecretVault) -> None:
             }, "warning")
             delay = 30
         await asyncio.sleep(max(5, min(delay, 300)))
+
+
+
+def main() -> None:
+    """Run the standalone background worker process."""
+    logging.basicConfig(
+        level=os.getenv("LOG_LEVEL", "INFO").upper(),
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    )
+    database_url = os.getenv("DATABASE_URL", "sqlite:///./data/crypto_agent.db")
+    encryption_key = os.getenv("APP_ENCRYPTION_KEY", "")
+    if len(encryption_key) < 32:
+        raise RuntimeError("APP_ENCRYPTION_KEY must be configured for the worker process")
+    store = RuntimeStore(database_url)
+    try:
+        vault = SecretVault(encryption_key)
+        asyncio.run(run_worker(store, vault))
+    finally:
+        store.close()
+
+
+if __name__ == "__main__":
+    main()

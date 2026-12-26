@@ -9,18 +9,35 @@ from __future__ import annotations
 
 import os
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation, ROUND_DOWN
+from decimal import ROUND_DOWN, Decimal, InvalidOperation
 from typing import Any, cast
 
 from web3 import HTTPProvider, Web3
-from collections.abc import Callable
-
 from web3.exceptions import TimeExhausted
 from web3.types import TxReceipt
 
 BASE_CHAIN_ID = 8453
+BASE_GAS_PRICE_ORACLE = "0x420000000000000000000000000000000000000F"
 ZERO_ADDRESS = "0x0000000000000000000000000000000000000000"
+
+BASE_GAS_PRICE_ORACLE_ABI = [
+    {
+        "type": "function",
+        "name": "getL1FeeUpperBound",
+        "stateMutability": "view",
+        "inputs": [{"name": "unsignedTxSize", "type": "uint256"}],
+        "outputs": [{"name": "", "type": "uint256"}],
+    },
+    {
+        "type": "function",
+        "name": "getOperatorFee",
+        "stateMutability": "view",
+        "inputs": [{"name": "gasUsed", "type": "uint256"}],
+        "outputs": [{"name": "", "type": "uint256"}],
+    },
+]
 
 ERC20_ABI = [
     {
@@ -59,7 +76,52 @@ ERC20_ABI = [
     },
 ]
 
+UNISWAP_V3_FACTORY_ABI = [
+    {
+        "type": "function",
+        "name": "getPool",
+        "stateMutability": "view",
+        "inputs": [
+            {"name": "tokenA", "type": "address"},
+            {"name": "tokenB", "type": "address"},
+            {"name": "fee", "type": "uint24"},
+        ],
+        "outputs": [{"name": "pool", "type": "address"}],
+    },
+]
+
+UNISWAP_V3_POOL_ABI = [
+    {
+        "type": "function",
+        "name": "token0",
+        "stateMutability": "view",
+        "inputs": [],
+        "outputs": [{"name": "", "type": "address"}],
+    },
+    {
+        "type": "function",
+        "name": "token1",
+        "stateMutability": "view",
+        "inputs": [],
+        "outputs": [{"name": "", "type": "address"}],
+    },
+    {
+        "type": "function",
+        "name": "fee",
+        "stateMutability": "view",
+        "inputs": [],
+        "outputs": [{"name": "", "type": "uint24"}],
+    },
+]
+
 QUOTER_V2_ABI = [
+    {
+        "type": "function",
+        "name": "factory",
+        "stateMutability": "view",
+        "inputs": [],
+        "outputs": [{"name": "", "type": "address"}],
+    },
     {
         "type": "function",
         "name": "quoteExactInputSingle",
@@ -85,6 +147,13 @@ QUOTER_V2_ABI = [
 ]
 
 SWAP_ROUTER_ABI = [
+    {
+        "type": "function",
+        "name": "factory",
+        "stateMutability": "view",
+        "inputs": [],
+        "outputs": [{"name": "", "type": "address"}],
+    },
     {
         "type": "function",
         "name": "exactInputSingle",
@@ -170,6 +239,8 @@ class TransactionResult:
     gas_used: int
     effective_gas_price_wei: int
     status: int
+    l1_fee_wei: int = 0
+    operator_fee_wei: int = 0
 
 
 class UniswapV3BaseExecutor:
@@ -184,10 +255,16 @@ class UniswapV3BaseExecutor:
         quoter_address: str,
         fee_tier: int,
         slippage_bps: int,
+        factory_address: str = "",
+        pool_address: str = "",
+        base_token_address: str = "",
+        quote_token_address: str = "",
         timeout_seconds: float = 12.0,
         deadline_seconds: int = 90,
         max_quote_block_age: int = 2,
         min_native_balance_wei: int = 100_000_000_000_000,
+        max_fee_per_gas_wei: int = 0,
+        max_total_gas_cost_wei: int = 0,
         web3_instance: Any | None = None,
     ) -> None:
         if os.getenv("LIVE_TRADING_FEATURE_ENABLED", "false").lower() != "true":
@@ -202,6 +279,18 @@ class UniswapV3BaseExecutor:
             raise ValueError("slippage must be between 0 and 500 bps")
         if timeout_seconds <= 0 or not 15 <= deadline_seconds <= 300:
             raise ValueError("invalid RPC timeout or transaction deadline")
+        if type(max_fee_per_gas_wei) is not int or max_fee_per_gas_wei <= 0:
+            raise ValueError("a positive owner-configured gas fee cap is required")
+        if type(max_total_gas_cost_wei) is not int or max_total_gas_cost_wei <= 0:
+            raise ValueError("a positive owner-configured total gas cost cap is required")
+        if not all((factory_address, pool_address, base_token_address, quote_token_address)):
+            raise ValueError("Factory, Pool, base token and quote token must be configured")
+        factory_checked = checksum_address(factory_address)
+        pool_checked = checksum_address(pool_address)
+        base_checked = checksum_address(base_token_address)
+        quote_checked = checksum_address(quote_token_address)
+        if base_checked.lower() == quote_checked.lower():
+            raise ValueError("configured Base pool tokens must be different")
 
         self.web3 = web3_instance or Web3(
             HTTPProvider(rpc_url, request_kwargs={"timeout": timeout_seconds})
@@ -210,20 +299,79 @@ class UniswapV3BaseExecutor:
             raise LiveExecutionError("Base RPC connection failed")
         if int(self.web3.eth.chain_id) != BASE_CHAIN_ID:
             raise LiveExecutionError("wallet RPC is not connected to Base mainnet")
+        gas_oracle_address = checksum_address(BASE_GAS_PRICE_ORACLE)
+        if not bytes(self.web3.eth.get_code(cast(Any, gas_oracle_address))):
+            raise LiveExecutionError("Base GasPriceOracle predeploy has no contract code")
+        router_checked = checksum_address(router_address)
+        quoter_checked = checksum_address(quoter_address)
+        for label, address in (
+            ("Factory", factory_checked),
+            ("Pool", pool_checked),
+            ("Router", router_checked),
+            ("Quoter", quoter_checked),
+            ("base token", base_checked),
+            ("quote token", quote_checked),
+        ):
+            if not bytes(self.web3.eth.get_code(cast(Any, address))):
+                raise LiveExecutionError(f"configured {label} address has no contract code")
+        eth_api = cast(Any, self.web3.eth)
+        factory = eth_api.contract(address=factory_checked, abi=UNISWAP_V3_FACTORY_ABI)
+        pool = eth_api.contract(address=pool_checked, abi=UNISWAP_V3_POOL_ABI)
+        try:
+            resolved_pool = checksum_address(
+                factory.functions.getPool(base_checked, quote_checked, fee_tier).call()
+            )
+            pool_token0 = checksum_address(pool.functions.token0().call())
+            pool_token1 = checksum_address(pool.functions.token1().call())
+            pool_fee = int(pool.functions.fee().call())
+            router_factory = checksum_address(
+                eth_api.contract(address=router_checked, abi=SWAP_ROUTER_ABI)
+                .functions.factory().call()
+            )
+            quoter_factory = checksum_address(
+                eth_api.contract(address=quoter_checked, abi=QUOTER_V2_ABI)
+                .functions.factory().call()
+            )
+        except Exception as exc:
+            raise LiveExecutionError(
+                "configured Factory, Pool, Router or Quoter failed V3 identity checks"
+            ) from exc
+        if resolved_pool.lower() != pool_checked.lower():
+            raise LiveExecutionError("configured Pool is not the Factory pool for the selected tokens/fee")
+        if {pool_token0.lower(), pool_token1.lower()} != {
+            base_checked.lower(), quote_checked.lower()
+        }:
+            raise LiveExecutionError("configured Pool token0/token1 do not match selected assets")
+        if pool_fee != fee_tier:
+            raise LiveExecutionError("configured Pool fee tier does not match the selected fee")
+        if router_factory.lower() != factory_checked.lower():
+            raise LiveExecutionError("Router does not point to the configured Uniswap V3 Factory")
+        if quoter_factory.lower() != factory_checked.lower():
+            raise LiveExecutionError("Quoter does not point to the configured Uniswap V3 Factory")
 
         try:
             self.account = self.web3.eth.account.from_key(private_key)
         except Exception as exc:
             raise ValueError("private key is invalid") from exc
 
-        self.router_address = checksum_address(router_address)
-        self.quoter_address = checksum_address(quoter_address)
+        self.router_address = router_checked
+        self.quoter_address = quoter_checked
+        self.factory_address = factory_checked
+        self.pool_address = pool_checked
+        self.base_token_address = base_checked
+        self.quote_token_address = quote_checked
         self.fee_tier = fee_tier
         self.slippage_bps = slippage_bps
         self.deadline_seconds = deadline_seconds
         self.max_quote_block_age = max_quote_block_age
         self.min_native_balance_wei = min_native_balance_wei
+        self.max_fee_per_gas_wei = max_fee_per_gas_wei
+        self.max_total_gas_cost_wei = max_total_gas_cost_wei
         eth_api = cast(Any, self.web3.eth)
+        self.gas_price_oracle = eth_api.contract(
+            address=gas_oracle_address,
+            abi=BASE_GAS_PRICE_ORACLE_ABI,
+        )
         self.router = eth_api.contract(
             address=self.router_address, abi=SWAP_ROUTER_ABI
         )
@@ -312,24 +460,36 @@ class UniswapV3BaseExecutor:
         )
 
     def _transaction_fees(self) -> dict[str, int]:
+        cap = self.max_fee_per_gas_wei
+        if cap <= 0:
+            raise LiveExecutionError("owner-configured maximum gas fee is missing")
         block = self.web3.eth.get_block("latest")
         base_fee = block.get("baseFeePerGas")
         if base_fee is not None:
+            base = int(base_fee)
+            if base >= cap:
+                raise LiveExecutionError("Base fee is at or above the configured Live gas cap")
             try:
                 priority = int(self.web3.eth.max_priority_fee)
             except Exception:
                 priority = 100_000_000
-            priority = max(priority, 1)
+            priority = min(max(priority, 1), cap - base)
+            if priority <= 0:
+                raise LiveExecutionError("configured gas cap leaves no priority fee")
             return {
                 "maxPriorityFeePerGas": priority,
-                "maxFeePerGas": int(base_fee) * 2 + priority,
+                "maxFeePerGas": min(base * 2 + priority, cap),
             }
-        return {"gasPrice": int(self.web3.eth.gas_price)}
+        gas_price = int(self.web3.eth.gas_price)
+        if gas_price > cap:
+            raise LiveExecutionError("network gas price exceeds the configured Live gas cap")
+        return {"gasPrice": gas_price}
 
     def _send_transaction(
         self,
         function: Any,
         on_broadcast: Callable[[str], None] | None = None,
+        on_signed: Callable[[str], None] | None = None,
     ) -> TransactionResult:
         nonce = int(
             self.web3.eth.get_transaction_count(self.account.address, "pending")
@@ -340,13 +500,13 @@ class UniswapV3BaseExecutor:
                 function.estimate_gas({"from": self.account.address})
             )
             gas_limit = max(estimated + estimated // 4, estimated + 25_000)
+            if gas_limit > 1_000_000:
+                raise LiveExecutionError("estimated transaction exceeds the hard gas-unit ceiling")
+        except LiveExecutionError:
+            raise
         except Exception as exc:
             raise LiveExecutionError("transaction gas estimation failed") from exc
         max_fee = fees.get("maxFeePerGas", fees.get("gasPrice", 0))
-        native_balance = int(self.web3.eth.get_balance(self.account.address))
-        if native_balance < gas_limit * max_fee + self.min_native_balance_wei:
-            raise LiveExecutionError("wallet has insufficient native ETH for gas reserve")
-
         transaction = function.build_transaction({
             "from": self.account.address,
             "nonce": nonce,
@@ -356,24 +516,99 @@ class UniswapV3BaseExecutor:
         })
         signed = self.account.sign_transaction(transaction)
         try:
+            # Base's upper-bound oracle adds 68 bytes for the signature. Passing the
+            # already-signed envelope length is deliberately conservative.
+            l1_fee_upper_bound = int(
+                self.gas_price_oracle.functions.getL1FeeUpperBound(
+                    len(signed.raw_transaction)
+                ).call()
+            )
+            operator_fee_upper_bound = int(
+                self.gas_price_oracle.functions.getOperatorFee(gas_limit).call()
+            )
+        except Exception as exc:
+            raise LiveExecutionError(
+                "Base L1/Operator fee preflight failed; transaction was not broadcast"
+            ) from exc
+        maximum_l2_fee = gas_limit * max_fee
+        maximum_transaction_cost = (
+            maximum_l2_fee + l1_fee_upper_bound + operator_fee_upper_bound
+        )
+        if maximum_transaction_cost > self.max_total_gas_cost_wei:
+            raise LiveExecutionError(
+                "worst-case total gas cost exceeds the owner-configured ETH cap"
+            )
+        native_balance = int(self.web3.eth.get_balance(self.account.address))
+        if native_balance < maximum_transaction_cost + self.min_native_balance_wei:
+            raise LiveExecutionError(
+                "wallet has insufficient native ETH for total network fee and gas reserve"
+            )
+        signed_hash = "0x" + bytes(self.web3.keccak(signed.raw_transaction)).hex()
+        if on_signed is not None:
+            try:
+                # A persistence failure here aborts before the transaction can reach the network.
+                on_signed(signed_hash)
+            except Exception as exc:
+                raise LiveExecutionError(
+                    "could not persist signed transaction hash; broadcast was not attempted"
+                ) from exc
+        try:
             tx_hash = self.web3.eth.send_raw_transaction(signed.raw_transaction)
             tx_hash_hex = tx_hash.hex()
+            if not tx_hash_hex.startswith("0x"):
+                tx_hash_hex = "0x" + tx_hash_hex
+            if tx_hash_hex.lower() != signed_hash.lower():
+                raise LiveExecutionError(
+                    "RPC returned a transaction hash different from the locally signed hash"
+                )
             if on_broadcast is not None:
                 on_broadcast(tx_hash_hex)
             receipt: TxReceipt = self.web3.eth.wait_for_transaction_receipt(
                 tx_hash, timeout=120
             )
         except TimeExhausted as exc:
-            raise LiveExecutionError("transaction receipt timeout; verify chain status before retrying") from exc
+            raise LiveExecutionError(
+                "transaction receipt timeout; inspect the persisted hash before any retry"
+            ) from exc
+        except LiveExecutionError:
+            raise
         except Exception as exc:
-            raise LiveExecutionError("transaction broadcast or receipt retrieval failed") from exc
+            raise LiveExecutionError(
+                "transaction broadcast or receipt retrieval failed; inspect the persisted hash"
+            ) from exc
         status = int(receipt["status"])
+        block_number = int(receipt["blockNumber"])
+        gas_used = int(receipt["gasUsed"])
+        effective_gas_price = int(receipt.get("effectiveGasPrice", max_fee))
+        receipt_l1_fee = cast(Any, receipt).get("l1Fee")
+        if receipt_l1_fee is None:
+            l1_fee = l1_fee_upper_bound
+        elif isinstance(receipt_l1_fee, str):
+            l1_fee = (
+                int(receipt_l1_fee, 16)
+                if receipt_l1_fee.startswith("0x")
+                else int(receipt_l1_fee)
+            )
+        elif isinstance(receipt_l1_fee, (bytes, bytearray)):
+            l1_fee = int.from_bytes(receipt_l1_fee, "big")
+        else:
+            l1_fee = int(cast(Any, receipt_l1_fee))
+        try:
+            operator_fee = int(
+                self.gas_price_oracle.functions.getOperatorFee(gas_used).call(
+                    block_identifier=block_number
+                )
+            )
+        except Exception:
+            operator_fee = operator_fee_upper_bound
         result = TransactionResult(
             transaction_hash=tx_hash_hex,
-            block_number=int(receipt["blockNumber"]),
-            gas_used=int(receipt["gasUsed"]),
-            effective_gas_price_wei=int(receipt.get("effectiveGasPrice", max_fee)),
+            block_number=block_number,
+            gas_used=gas_used,
+            effective_gas_price_wei=effective_gas_price,
             status=status,
+            l1_fee_wei=l1_fee,
+            operator_fee_wei=operator_fee,
         )
         if status != 1:
             raise LiveExecutionError(
@@ -385,6 +620,7 @@ class UniswapV3BaseExecutor:
         self,
         quote: SwapQuote,
         on_broadcast: Callable[[str], None] | None = None,
+        on_signed: Callable[[str], None] | None = None,
     ) -> TransactionResult | None:
         """Approve only the exact input amount. No unlimited approval is ever issued."""
         if quote.wallet_address.lower() != self.account.address.lower():
@@ -394,12 +630,15 @@ class UniswapV3BaseExecutor:
             return None
         token = self.token_contract(quote.token_in)
         function = token.functions.approve(self.router_address, quote.amount_in_raw)
-        return self._send_transaction(function, on_broadcast=on_broadcast)
+        return self._send_transaction(
+            function, on_broadcast=on_broadcast, on_signed=on_signed
+        )
 
     def execute_swap(
         self,
         quote: SwapQuote,
         on_broadcast: Callable[[str], None] | None = None,
+        on_signed: Callable[[str], None] | None = None,
     ) -> TransactionResult:
         """Execute a fresh quote only after the required exact allowance exists."""
         if os.getenv("LIVE_TRADING_FEATURE_ENABLED", "false").lower() != "true":
@@ -426,7 +665,9 @@ class UniswapV3BaseExecutor:
             quote.minimum_amount_out_raw,
             0,
         ))
-        return self._send_transaction(function, on_broadcast=on_broadcast)
+        return self._send_transaction(
+            function, on_broadcast=on_broadcast, on_signed=on_signed
+        )
 
     def close(self) -> None:
         provider = getattr(self.web3, "provider", None)

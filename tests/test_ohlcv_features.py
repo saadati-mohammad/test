@@ -56,8 +56,13 @@ def test_features_use_only_closed_candles_and_are_deterministic() -> None:
     assert first == second
     assert first.observation_id == data[-1].candle_id
     assert first.created_at_ms == as_of
+    assert first.feature_version == "1.1.0"
     assert first.values["momentum"] > 0
     assert first.values["volume_ratio"] == pytest.approx(1.5)
+    assert 0.0 <= first.values["rsi"] <= 100.0
+    assert first.values["close_zscore"] == pytest.approx(
+        second.values["close_zscore"]
+    )
 
 
 def test_incomplete_latest_candle_is_excluded_from_features() -> None:
@@ -100,3 +105,14 @@ def test_stale_latest_closed_candle_is_rejected() -> None:
 def test_feature_windows_are_validated() -> None:
     with pytest.raises(ValueError):
         OhlcvFeatureConfig(fast_window=20, slow_window=10)
+
+
+
+def test_rsi_is_bounded_and_flat_market_uses_neutral_value() -> None:
+    data = candles(30, trend=0.0)
+    snapshot = compute_ohlcv_features(
+        data,
+        as_of_ms=data[-1].bucket_start_ms + INTERVAL_MS,
+    )
+    assert snapshot.values["rsi"] == pytest.approx(50.0)
+    assert snapshot.values["close_zscore"] == pytest.approx(0.0)

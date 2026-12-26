@@ -104,6 +104,19 @@ Detailed current status and evidence are maintained in [PROJECT_STATUS.md](../PR
 
 ## Release validation — 2026-12-26
 
-PR #11 has been merged to `main` after a full successful CI run. The verified main commit is `cb42788912f6d3dc69bf323b5623b53bc211c183`; run [51907254636](https://github.com/saadati-mohammad/test/actions/runs/51907254636) passed Python/Ruff/test-source line-length/Mypy/Pytest+Playwright, Rust and Docker. The Python suite reported 106 passed and one non-failing dependency deprecation warning. The dashboard was checked at 11 viewport widths.
+PR #11 is merged to `main`. The last verified main commit is `d818c6e10dbfdef9532bde503e5d6a9429e21cf9`; run [51907534400](https://github.com/saadati-mohammad/test/actions/runs/51907534400) passed the Python, Rust and Docker CI jobs. This validates `main` only; it does not validate the separate implementation branch or a hosted deployment.
 
 Phase 13 remains open until the Render Blueprint is approved, deployed and live integration/recovery gates pass. Phase 15 requires at least 30 days of hosted Paper observations. Phase 16 and 17 remain deferred behind Paper evidence. Phase 18 remains optional and blocked without separate owner approval. Phase 19 is not ready on the Render Free tier.
+
+---
+
+## Implementation review branch update — 2026-12-26
+
+- Phase 8 now has manual paginated OHLCV backfill and a fixed-parameter expanding-window OOS Walk-forward report. Phase 8 remains PARTIAL until historical per-candle liquidity/depth, independent final holdout, full conservative execution/cost modelling and leakage review are evidenced.
+- Phase 13 now has Vercel project files, a same-origin API proxy, separate Render API/Worker services and a shared Postgres/encryption-key topology. The Render Worker plan is billable; no resources have been provisioned. Phase 13 remains open until owner plan approval, staging deployment, health/freshness checks and restart/recovery evidence pass.
+- Phase 14 now has code-level Paper ledger export/restore and Live transaction reconciliation tests. Full database-native backup, encryption-key recovery, dependency/security scans, alert delivery, incident exercises and hosted restore drills are still open.
+- Phases 15, 18 and 19 remain NOT STARTED/BLOCKED/NOT READY respectively. No implementation branch may mark them complete without the specified runtime, owner and independent-review evidence.
+
+
+### Phase 16 implementation note — 2026-12-26
+A small research foundation is present in the review branch: a versioned strategy registry, deterministic heuristic regime classifier and fixed-parameter Range Mean-Reversion prototype for historical Backtest/Walk-forward only. Paper remains pinned to Baseline Momentum until Phase 15 is complete and the new strategy passes independent OOS and strategy-specific Paper gates. This is not an ML implementation and does not complete Phase 16; experiment tracking, drift monitoring and controlled allocation remain open.

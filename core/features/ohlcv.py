@@ -148,6 +148,33 @@ def compute_ohlcv_features(
     return_1 = last_close / previous_close - 1.0
     sma_spread = sma_fast / sma_slow - 1.0
 
+    rsi_prices = closes[-cfg.momentum_window - 1:]
+    changes = [
+        rsi_prices[index] - rsi_prices[index - 1]
+        for index in range(1, len(rsi_prices))
+    ]
+    average_gain = _mean([max(change, 0.0) for change in changes])
+    average_loss = _mean([max(-change, 0.0) for change in changes])
+    if average_gain == 0.0 and average_loss == 0.0:
+        rsi = 50.0
+    elif average_loss == 0.0:
+        rsi = 100.0
+    elif average_gain == 0.0:
+        rsi = 0.0
+    else:
+        relative_strength = average_gain / average_loss
+        rsi = 100.0 - 100.0 / (1.0 + relative_strength)
+
+    slow_closes = closes[-cfg.slow_window:]
+    slow_mean = _mean(slow_closes)
+    slow_variance = math.fsum(
+        (value - slow_mean) ** 2 for value in slow_closes
+    ) / len(slow_closes)
+    slow_stddev = math.sqrt(slow_variance)
+    close_zscore = (
+        (last_close - slow_mean) / slow_stddev if slow_stddev > 0 else 0.0
+    )
+
     true_ranges: list[float] = []
     for index in range(len(closed) - cfg.atr_window, len(closed)):
         true_ranges.append(
@@ -179,6 +206,8 @@ def compute_ohlcv_features(
         "sma_fast": sma_fast,
         "sma_slow": sma_slow,
         "sma_spread": sma_spread,
+        "rsi": rsi,
+        "close_zscore": close_zscore,
         "atr_pct": atr_pct,
         "realized_volatility": realized_volatility,
         "volume_ratio": volume_ratio,
@@ -201,6 +230,6 @@ def compute_ohlcv_features(
         observation_id=latest.candle_id,
         created_at_ms=latest_close_ms,
         feature_set="base-spot-ohlcv",
-        feature_version="1.0.0",
+        feature_version="1.1.0",
         values=values,
     )

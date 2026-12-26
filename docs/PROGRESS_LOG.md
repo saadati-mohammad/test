@@ -47,3 +47,51 @@
 - Ruff's code selection now uses explicit standard Ruff E/F/I/UP/B rule groups; a dedicated script independently enforces the 100-character limit across all Python test sources. The two long lines reported in the older main-branch run were wrapped.
 - No wallet keys, funded wallet, Live enablement or real transaction were used.
 - Render deployment remains pending the owner's explicit selection of the available workspace. The Free plan is only a temporary test environment: 15-minute idle spin-down, shared 750 monthly instance hours, and Free Postgres expiry at 30 days/1 GB/no managed backups.
+
+
+## 2026-12-26 — Live safety and execution reconciliation hardening (review branch)
+- Added a persistent claim ledger and exclusive wallet lock for approvals/swaps so separate simultaneous quotes cannot race a single EOA nonce.
+- Computes the signed raw-transaction hash locally and persists it before RPC broadcast. The executor verifies that the RPC hash matches the local hash; database failure before persistence prevents broadcast.
+- Added a 15-minute operator Live arm lease, independent server kill switch and separate automation control. The lease is checked again immediately before broadcast.
+- Added read-only operation reconciliation: an unseen transaction remains unresolved, a pending transaction remains locked, and a receipt needs 12 Base blocks of depth before the wallet lock is released. No recovery path broadcasts a transaction.
+- Added active V3 liquidity estimate and Quoter-versus-spot slippage measurement to the risk input, with a five-second Live spot-snapshot age ceiling and a two-block quote/snapshot bound.
+- Backtest maximum drawdown now includes a conservative high-before-low intrabar path. CI Ruff steps are non-mutating. Regression tests cover the principal new safety states.
+- All changes are isolated on `hardening/live-safety-and-backtest-drawdown`; not yet CI-verified or merged. No deployment, wallet funding, key entry or real transaction occurred. Profitability and the 30-day/100-fill Paper evaluation remain separate owner-side gates.
+
+
+## 2026-12-26 — V3 topology validation, gas budget and research tooling
+- Added owner-supplied Base V3 Factory configuration. Before exposing the signer, the configured Factory must resolve the exact Pool for the selected token pair/Fee Tier; Pool token0/token1/fee, Router.factory and Quoter.factory must all agree.
+- Added an absolute per-transaction worst-case gas spend ceiling in ETH in addition to the max-fee-per-gas ceiling. Both default to zero and prevent Live arming until explicitly configured.
+- Added paginated manual GeckoTerminal history backfill (oldest-first cursor, duplicate-page detection, raw batch persistence) with API and dashboard controls.
+- Added expanding-window Walk-forward evaluation controls to the dashboard. Parameters remain fixed; training candles only warm indicators and test folds start with fresh simulated capital.
+- CI, source lint and type checking are still being iterated; no service deployment, wallet funding, key entry or real transaction occurred.
+
+## 2026-12-26 — Vercel/Render split, API proxy and Paper recovery
+- Added a standalone Worker CLI and split Render Blueprint into API Web, billable Background Worker and shared PostgreSQL, with one shared generated encryption-key environment group. The API no longer embeds the Worker in this deployment.
+- Added root Vercel configuration for the static dashboard and a same-origin /api/* proxy. The proxy validates HTTPS API_ORIGIN, allowlists methods/paths, forwards cookies and CSRF, caps request bodies, times out upstream calls and preserves separate Set-Cookie headers. Node tests cover forwarding and rejection boundaries.
+- Added Paper ledger export/restore. Export verifies replay before writing, creates a mode-0600 non-overwriting file and embeds a SHA-256 manifest. Restore validates in a disposable DB, then writes the ledger chain atomically to the target. The export intentionally excludes secrets, runtime settings and market data.
+- Added a cumulative Live drawdown peak that survives UTC day rollover while daily-loss baseline resets; stale monitor heartbeat remains a Live transaction block.
+- Deployment remains pending: no Vercel project, Render workspace sync, Worker service or paid resource has been created. The Render Worker plan is billable and requires explicit owner approval.
+- Branch CI remains in progress; changes are not merged. No wallet key, funding or real transaction was used.
+
+
+## 2026-12-26 — Research strategy registry and UI selection
+- Added deterministic simple-window RSI, slow-window close z-score and a rule-based market-regime classifier to closed-candle features.
+- Added the versioned strategy registry: Baseline Momentum remains the default; Range Mean-Reversion is a fixed-parameter, long/flat research prototype.
+- Paper Worker and Backtest/Walk-forward dispatch through the explicit strategy ID. Dashboard exposes Paper strategy selection and a separate Backtest/Walk-forward selector; reports show strategy version and parameter hash.
+- RuntimeSettings and LiveTradeService independently reject non-baseline strategy IDs in Live. No research strategy can bypass Rust Risk Engine.
+- This is a research prototype only. No parameter optimization, ML model, final holdout or 30-day Paper evaluation is claimed. Phase 16 remains open.
+
+ 
+## 2026-12-26 — Strategy switch safety and feature provenance
+- Strategy changes now require Paper automation to be stopped and the shared Paper ledger to replay cleanly with zero open position. Ledger integrity failures fail closed.
+- Signal events record strategy ID/version, parameter hash, feature snapshot ID and source candle ID for auditability.
+- Feature schema version was bumped from 1.0.0 to 1.1.0 for RSI and close z-score; added an assertion in the feature pipeline tests.
+- Public deployment remains blocked on a shared identity-aware login rate limiter because the current per-request.client.host in-memory throttle is not valid behind a multi-user reverse proxy/multi-instance API.
+
+
+## 2026-12-26 — Requirements and strategy-scope reconciliation
+- The product requirements and Phase 15→16 sequence require baseline Paper evidence before experimental strategies enter Paper. Range Mean-Reversion is restricted to historical Backtest/Walk-forward.
+- RuntimeSettings and the Paper Worker remain Baseline-only; the Paper settings UI exposes no experimental strategy selector.
+- Historical research code and feature calculations remain versioned for comparison, but do not complete Phase 16 or change the 30-day baseline Paper evaluation.
+- Updated strategy/architecture/runbook/security/app README and handoff documentation to match the executable runtime boundary and deployment blockers.

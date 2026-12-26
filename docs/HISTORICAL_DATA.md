@@ -12,7 +12,7 @@ Official API reference: https://api.geckoterminal.com/docs/index.html
 
 ## Public API limits
 
-The public API is beta, cached for one minute, and its official documentation states roughly 10 requests/minute. The adapter defaults to 6 calls/minute, uses bounded retry for 429/5xx/transient transport errors, honors `Retry-After`, and does not retry ordinary 4xx responses. No API key or signing capability is required.
+The public API is beta, cached for one minute, and its official documentation states roughly 10 requests/minute. The adapter has a bounded configurable rate limiter; the authenticated manual backfill endpoint configures at most 10 requests/minute, uses bounded retry for 429/5xx/transient transport errors, honors `Retry-After`, and does not retry ordinary 4xx responses. Repeated pages inside the one-minute cache window are not independent fresh observations. No API key or signing capability is required.
 
 ## Data correctness
 
@@ -27,3 +27,9 @@ The public API is beta, cached for one minute, and its official documentation st
 The most recent candle may still be forming. Historical simulation must exclude the active/incomplete candle and only evaluate fully closed buckets. The provider caches responses for one minute, so repeated requests in that window are not independent fresh observations.
 
 This adapter provides historical candles only. It does not create execution quotes or send transactions. Pool and provider completeness must still be checked before an automated strategy can use the data.
+
+## Manual history backfill
+
+The authenticated `POST /api/market-data/backfill` endpoint pages OHLCV history using a strictly decreasing `before_timestamp` cursor, caps each page at 1,000 candles, persists every raw response batch and deduplicates previously stored candle buckets. The dashboard exposes the operation and reports pages/candles stored plus the oldest/newest timestamps.
+
+This is an operator-triggered historical fetch, not a permanent backfill worker. The Worker continues ingesting recent history; older history accumulates only when the operator requests backfill.

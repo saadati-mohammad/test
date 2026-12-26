@@ -51,11 +51,11 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-The Python test suite includes a small browser-runtime smoke test. It opens a local in-memory page in Chromium; it does not depend on an external website. Product-specific browser tests will live under `tests/e2e/` and must exercise the actual dashboard and deployed staging URL once those applications exist.
+The Python test suite includes a small browser-runtime smoke test and Playwright dashboard tests. The CI pipeline also validates the frontend proxy and production Docker image.
 
 ## Safety boundary
 
-- The current system is research/backtest/paper only.
+- Paper runtime uses Baseline Momentum only. Experimental strategies are available to historical Backtest/Walk-forward, not the Paper Worker.
+- Keep `LIVE_TRADING_FEATURE_ENABLED=false`. The repository contains optional Live adapter code outside MVP scope; do not enable it, enter a wallet key, fund a wallet or broadcast a transaction without separate explicit owner approval.
 - Never put secrets, private keys, seed phrases, wallet files, or real credentials in Git, fixtures, logs, or browser recordings.
-- Do not set `LIVE_TRADING_ENABLED=true`. No MVP component should read or use a signing key.
 - Use only synthetic or public market data in automated tests.
