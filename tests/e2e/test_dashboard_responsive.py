@@ -174,6 +174,8 @@ def test_operator_journey_security_and_responsive_layout(
     )
     assert csrf_status == 403
 
+    page.locator('.nav-item[data-panel="overview"]').click()
+    expect(page.locator("#panel-overview")).to_be_visible()
     page.locator("#pauseBtn").click()
     expect(page.locator("#riskPauseState")).to_contain_text("مکث ریسک فعال است")
     page.locator("#resumeBtn").click()
