@@ -54,7 +54,12 @@ def calculate_paper_fill_quantity(
     position_quantity: Decimal,
 ) -> Decimal:
     """Return a fill quantity that can never create a negative spot position."""
-    if notional <= 0 or fill_price <= 0 or notional.is_finite() is False:
+    if (
+        notional.is_finite() is False
+        or fill_price.is_finite() is False
+        or notional <= 0
+        or fill_price <= 0
+    ):
         raise ValueError("notional and fill price must be positive finite decimals")
     quantity = notional / fill_price
     if side == "sell":
