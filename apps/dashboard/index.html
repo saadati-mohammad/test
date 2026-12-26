@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#081321">
+<meta name="description" content="داشبورد نظارت و مدیریت عامل معاملاتی کریپتو">
+<title>ATLAS · Crypto Trading Agent</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/app.css">
+<script defer src="/assets/app.js"></script>
+</head>
+<body>
+<div class="ambient ambient-a"></div><div class="ambient ambient-b"></div>
+<div id="authGate" class="auth-gate" hidden>
+ <section class="auth-card">
+  <div class="brand"><span class="brand-mark">A</span><span><b>ATLAS</b><small>TRADING INTELLIGENCE</small></span></div>
+  <p class="eyebrow">SECURE OPERATOR ACCESS</p><h1 id="authTitle">خوش آمدید</h1>
+  <p id="authSubtitle" class="muted">برای ورود به پنل عملیاتی، هویت خود را تأیید کنید.</p>
+  <form id="authForm" class="form-stack">
+   <label id="bootstrapTokenWrap" hidden>کد راه‌اندازی یک‌بارمصرف<input id="bootstrapToken" name="bootstrap_token" type="password" autocomplete="off"></label>
+   <label>نام کاربری<input id="username" name="username" minlength="3" maxlength="48" autocomplete="username" required></label>
+   <label>رمز عبور<input id="password" name="password" type="password" minlength="14" maxlength="1024" autocomplete="current-password" required></label>
+   <button id="authSubmit" class="btn btn-primary btn-wide" type="submit">ورود امن</button>
+   <p id="authError" class="form-error" role="alert"></p>
+  </form>
+  <div class="auth-foot"><span class="secure-dot"></span> نشست امن · کلیدها در مرورگر ذخیره نمی‌شوند</div>
+ </section>
+</div>
+<div id="appShell" class="app-shell" hidden>
+ <aside class="sidebar" id="sidebar">
+  <a class="brand" href="/" aria-label="Atlas home"><span class="brand-mark">A</span><span><b>ATLAS</b><small>TRADING INTELLIGENCE</small></span></a>
+  <p class="side-label">WORKSPACE</p>
+  <nav class="side-nav" aria-label="ناوبری اصلی">
+   <button class="nav-item active" data-panel="overview"><span class="nav-icon">◈</span><span>نمای کلی</span><kbd>01</kbd></button>
+   <button class="nav-item" data-panel="strategy"><span class="nav-icon">⌁</span><span>بازار و استراتژی</span><kbd>02</kbd></button>
+   <button class="nav-item" data-panel="backtest"><span class="nav-icon">▥</span><span>آزمایشگاه بک‌تست</span><kbd>03</kbd></button>
+   <button class="nav-item" data-panel="settings"><span class="nav-icon">⚙</span><span>پیکربندی</span><kbd>04</kbd></button>
+   <button class="nav-item" data-panel="events"><span class="nav-icon">◷</span><span>دفتر رویدادها</span><kbd>05</kbd></button>
+  </nav>
+  <div class="sidebar-bottom">
+   <div class="sidebar-health"><i class="pulse-dot"></i><div><b>وضعیت زیرساخت</b><small id="sidebarHealth">در حال بررسی…</small></div></div>
+   <button id="logoutBtn" class="logout-btn">↪ <span>خروج امن</span></button>
+   <div class="version-line"><span>ATLAS CORE</span><span>v0.2</span></div>
+  </div>
+ </aside>
+ <main class="main-content">
+  <header class="topbar">
+   <div class="topbar-start"><button id="mobileMenu" class="icon-btn mobile-menu" aria-label="باز کردن منو" aria-expanded="false">☰</button><div class="breadcrumb"><span>WORKSPACE</span><i>/</i><b id="pageTitle">نمای کلی</b></div></div>
+   <div class="topbar-actions"><div class="live-clock"><i class="clock-dot"></i><span id="clock">--:--:--</span><small>UTC</small></div><button id="refreshBtn" class="icon-btn" aria-label="به‌روزرسانی" title="به‌روزرسانی">↻</button><div class="operator-chip"><span class="operator-avatar">OP</span><b id="operatorName">OPERATOR</b></div></div>
+  </header>
+  <section class="page-panel active" id="panel-overview">
+   <div class="page-heading"><div><p class="eyebrow">SYSTEM OVERVIEW <i></i></p><h1>مرکز فرماندهی</h1><p class="muted">دید لحظه‌ای از وضعیت سیستم، بازار و پرتفوی مجازی.</p></div><div class="heading-meta"><span id="modeBadge" class="status-pill status-neutral">PAPER MODE</span><small>آخرین بررسی <b id="lastUpdated">—</b></small></div></div>
+   <div class="hero-strip"><div class="hero-copy"><span class="hero-kicker">CAPITAL AT WORK</span><h2>تصمیم‌ها باید <em>داده‌محور</em> باشند.</h2><p>هر سیگنال از فیلتر کیفیت داده و موتور مستقل ریسک عبور می‌کند.</p></div><div class="hero-actions"><button id="startBtn" class="btn btn-primary">▶ شروع پایش</button><button id="stopBtn" class="btn btn-ghost">■ توقف امن</button></div><div class="hero-orbit"><div class="orbit-ring"></div><div class="orbit-core">A</div></div></div>
+   <div class="metric-grid">
+    <article class="metric-card metric-primary"><div class="metric-top"><span>ارزش کل پرتفوی</span><i class="metric-icon">◈</i></div><strong id="equityValue" class="metric-value">—</strong><div class="metric-foot"><span class="metric-note">USDC · Paper ledger</span><span class="mini-tag">مجازی</span></div></article>
+    <article class="metric-card"><div class="metric-top"><span>موجودی نقد</span><i class="metric-icon icon-blue">◉</i></div><strong id="cashValue" class="metric-value">—</strong><div class="metric-foot"><span class="metric-note">Quote balance</span><span class="metric-caption">USDC</span></div></article>
+    <article class="metric-card"><div class="metric-top"><span>ارزش موقعیت باز</span><i class="metric-icon icon-violet">⌁</i></div><strong id="positionValue" class="metric-value">—</strong><div class="metric-foot"><span class="metric-note">Marked to market</span><span id="positionQty" class="metric-caption">بدون موقعیت</span></div></article>
+    <article class="metric-card"><div class="metric-top"><span>افت سرمایه</span><i class="metric-icon icon-amber">↘</i></div><strong id="drawdownValue" class="metric-value">—</strong><div class="metric-foot"><span class="metric-note">Peak-to-current</span><span class="metric-caption">Risk metric</span></div></article>
+   </div>
+   <div class="content-grid">
+    <article class="panel-card market-card"><div class="panel-heading"><div><p class="eyebrow">MARKET MONITOR</p><h3>وضعیت بازار</h3></div><span class="live-indicator"><i></i> DATA FEED</span></div>
+     <div class="market-main"><div><small class="muted">قیمت آخرین snapshot</small><div id="marketPrice" class="market-price">—</div><span id="marketPair" class="market-pair">BASE / USDC</span></div><div class="market-stat"><small class="muted">شماره بلاک</small><b id="blockNumber">—</b><small class="muted">زمان بلاک</small><b id="blockTime">—</b></div></div>
+     <div class="chart-shell"><svg id="priceChart" viewBox="0 0 760 170" role="img" aria-label="نمودار قیمت"><defs><linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#65d9c1" stop-opacity=".22"/><stop offset="1" stop-color="#65d9c1" stop-opacity="0"/></linearGradient></defs><path class="chart-empty" d="M0 130 H760"/></svg><div id="chartEmpty" class="chart-empty-label">پس از دریافت کندل معتبر، نمودار در این قسمت نمایش داده می‌شود.</div></div>
+     <div class="chart-legend"><span><i class="legend-dot"></i> قیمت بسته‌شدن</span><span id="marketAge">داده هنوز دریافت نشده</span><span>Base · 1m</span></div>
+    </article>
+    <article class="panel-card system-card"><div class="panel-heading"><div><p class="eyebrow">SYSTEM HEALTH</p><h3>سلامت اجزا</h3></div><b id="healthScore" class="health-score">—</b></div>
+     <div class="health-list">
+      <div class="health-row"><i class="health-symbol">DB</i><div><b>پایگاه داده</b><small>PostgreSQL / SQLite</small></div><strong id="dbHealth" class="health-state">—</strong></div>
+      <div class="health-row"><i class="health-symbol">R</i><div><b>موتور ریسک Rust</b><small>Fail-closed process</small></div><strong id="riskHealth" class="health-state">—</strong></div>
+      <div class="health-row"><i class="health-symbol">MD</i><div><b>داده بازار</b><small>Block timestamp freshness</small></div><strong id="feedHealth" class="health-state">—</strong></div>
+      <div class="health-row"><i class="health-symbol">WK</i><div><b>Worker</b><small>Last heartbeat</small></div><strong id="workerHealth" class="health-state">—</strong></div>
+     </div><div id="riskPauseState" class="risk-pause"><i class="secure-dot"></i> مکث ریسک فعال نیست</div>
+    </article>
+   </div>
+   <div class="bottom-grid">
+    <article class="panel-card activity-card"><div class="panel-heading"><div><p class="eyebrow">AUDIT TRAIL</p><h3>آخرین رویدادها</h3></div><button class="text-btn" data-panel="events">مشاهده همه ←</button></div><div id="recentEvents" class="event-list"><div class="empty-state">هنوز رویدادی ثبت نشده است.</div></div></article>
+    <article class="panel-card control-card"><div class="panel-heading"><div><p class="eyebrow">OPERATOR CONTROL</p><h3>کنترل عملیات</h3></div><span class="control-lock">⌑ SAFE</span></div><p class="muted small">فرمان‌ها در سمت سرور ثبت و اعمال می‌شوند.</p><div class="control-buttons"><button id="pauseBtn" class="btn btn-soft">Ⅱ مکث ریسک</button><button id="resumeBtn" class="btn btn-soft">▷ ادامه ریسک</button><button id="killBtn" class="btn btn-danger">✕ Kill switch</button></div><div class="control-caption">Kill switch: توقف Worker، برگشت به Paper و غیرفعال‌کردن Live.</div></article>
+   </div>
+  </section>
+  <section class="page-panel" id="panel-strategy">
+   <div class="page-heading"><div><p class="eyebrow">MARKET & STRATEGY</p><h1>بازار و استراتژی</h1><p class="muted">هویت Pool، داده منبع و زنجیره تصمیم‌گیری.</p></div></div>
+   <div class="metric-grid compact-grid">
+    <article class="metric-card"><div class="metric-top"><span>شبکه فعال</span><i class="metric-icon">◇</i></div><strong class="metric-value small-value">Base</strong><div class="metric-foot"><span class="metric-note">Chain ID 8453</span></div></article>
+    <article class="metric-card"><div class="metric-top"><span>Pool</span><i class="metric-icon icon-blue">◈</i></div><strong id="strategyPool" class="metric-value address-value">تنظیم نشده</strong><div class="metric-foot"><span class="metric-note">Configured market</span></div></article>
+    <article class="metric-card"><div class="metric-top"><span>Strategy</span><i class="metric-icon icon-violet">⌁</i></div><strong class="metric-value small-value">Momentum v1</strong><div class="metric-foot"><span class="metric-note">Long / Flat · Spot only</span></div></article>
+    <article class="metric-card"><div class="metric-top"><span>سن داده</span><i class="metric-icon icon-amber">◷</i></div><strong id="feedAgeLarge" class="metric-value small-value">—</strong><div class="metric-foot"><span class="metric-note">Block-based freshness</span></div></article>
+   </div>
+   <article class="panel-card"><div class="panel-heading"><div><p class="eyebrow">SIGNAL PIPELINE</p><h3>زنجیره تصمیم‌گیری</h3></div><span class="status-pill status-neutral">READ ONLY</span></div><div class="pipeline"><div class="pipeline-step"><span>01</span><b>Market Data</b><small>Base RPC + OHLCV</small></div><i>←</i><div class="pipeline-step"><span>02</span><b>Quality Gate</b><small>Freshness & gaps</small></div><i>←</i><div class="pipeline-step"><span>03</span><b>Features</b><small>SMA · ATR · Momentum</small></div><i>←</i><div class="pipeline-step"><span>04</span><b>Strategy</b><small>BUY · SELL · HOLD</small></div><i>←</i><div class="pipeline-step pipeline-risk"><span>05</span><b>Rust Risk</b><small>Final authorization</small></div></div></article>
+   <article class="panel-card"><div class="panel-heading"><div><p class="eyebrow">MARKET SNAPSHOT</p><h3>مشخصات Snapshot</h3></div></div><div class="detail-grid"><div><small>Pool address</small><code id="poolDetail">—</code></div><div><small>Base token</small><code id="baseTokenDetail">—</code></div><div><small>Quote token</small><code id="quoteTokenDetail">—</code></div><div><small>Block</small><b id="blockDetail">—</b></div></div></article>
+  </section>
+  <section class="page-panel" id="panel-backtest">
+   <div class="page-heading"><div><p class="eyebrow">RESEARCH LAB</p><h1>آزمایشگاه بک‌تست</h1><p class="muted">فقط کندل‌های بسته و ذخیره‌شده؛ بدون سفارش زنده.</p></div><button id="runBacktestBtn" class="btn btn-primary">▶ اجرای بک‌تست</button></div>
+   <div class="backtest-intro"><div class="lab-icon">▥</div><div><b>Baseline Momentum · Base / USDC</b><p>سیگنال در Close و اجرای فرضی در Open کندل بعدی؛ هزینه‌ها لحاظ می‌شوند.</p></div><span class="lab-scope">NO LIVE ORDERS</span></div>
+   <div id="backtestResult" class="backtest-grid"><div class="empty-state wide-empty">برای شروع، کندل‌های تاریخی معتبر را دریافت کنید و سپس بک‌تست را اجرا کنید.</div></div>
+   <article class="panel-card assumptions-card"><h3>محدودیت‌های مدل</h3><p class="muted small">بک‌تست بازسازی کامل MEV، عمق تاریخی Pool، ترتیب تراکنش‌ها و تأخیر inclusion نیست و سود آینده را تضمین نمی‌کند.</p></article>
+  </section>
+  <section class="page-panel" id="panel-settings">
+   <div class="page-heading"><div><p class="eyebrow">SYSTEM CONFIGURATION</p><h1>پیکربندی پویا</h1><p class="muted">تنظیمات در پایگاه داده ذخیره می‌شوند؛ Secrets جداگانه رمزنگاری می‌شوند.</p></div><span class="status-pill status-safe">SERVER-SIDE</span></div>
+   <form id="settingsForm" class="settings-layout">
+    <div class="settings-main">
+     <article class="panel-card settings-section"><div class="panel-heading"><div><p class="eyebrow">MARKET CONFIG</p><h3>شبکه و بازار</h3></div><b class="section-number">01</b></div><div class="field-grid">
+      <label>Pool Address<input name="pool_address" placeholder="0x…" dir="ltr"></label><label>Base Token Address<input name="base_token_address" placeholder="0x…" dir="ltr"></label>
+      <label>Quote Token<select name="quote_token_address"><option value="0x833589fcd6edb6e08f4c7c32d4f71b54bdA02913">Base USDC</option></select></label>
+      <label>Uniswap Fee Tier<select name="uniswap_fee_tier"><option value="100">0.01%</option><option value="500">0.05%</option><option value="3000">0.30%</option><option value="10000">1.00%</option></select></label>
+      <label>Router Address<input name="router_address" placeholder="0x…" dir="ltr"></label><label>Quoter Address<input name="quoter_address" placeholder="0x…" dir="ltr"></label>
+     </div></article>
+     <article class="panel-card settings-section"><div class="panel-heading"><div><p class="eyebrow">RISK POLICY</p><h3>سیاست مدیریت ریسک</h3></div><b class="section-number">02</b></div><div class="field-grid">
+      <label>حداکثر ارزش هر سفارش (USDC)<input name="max_order_notional" type="number" step="0.01" min="0.01"></label>
+      <label>حداکثر مواجهه دارایی (USDC)<input name="max_asset_exposure" type="number" step="0.01" min="0.01"></label>
+      <label>حداکثر مواجهه کل (USDC)<input name="max_total_exposure" type="number" step="0.01" min="0.01"></label>
+      <label>سقف زیان روزانه (USDC)<input name="max_daily_loss" type="number" step="0.01" min="0.01"></label>
+      <label>حداکثر Drawdown<input name="max_drawdown_fraction" type="number" step="0.001" min="0.001" max="1"></label>
+      <label>حداقل نقدشوندگی Pool<input name="min_pool_liquidity" type="number" step="1" min="0"></label>
+      <label>حداکثر Slippage (bps)<input name="max_slippage_bps" type="number" step="1" min="0"></label>
+      <label>حداکثر سن داده (ms)<input name="max_market_data_age_ms" type="number" step="1000" min="1000"></label>
+     </div></article>
+     <article class="panel-card settings-section"><div class="panel-heading"><div><p class="eyebrow">PAPER EXECUTION</p><h3>فرض‌های Paper Trading</h3></div><b class="section-number">03</b></div><div class="field-grid">
+      <label>موجودی اولیه (USDC)<input name="paper_initial_balance" type="number" step="1" min="1"></label>
+      <label>کارمزد (bps)<input name="paper_fee_bps" type="number" step="0.1" min="0"></label>
+      <label>Slippage فرضی (bps)<input name="paper_slippage_bps" type="number" step="0.1" min="0"></label>
+      <label>Gas هر سمت (USDC)<input name="paper_gas_per_side" type="number" step="0.001" min="0"></label>
+      <label>اندازه سفارش نسبت به Equity<input name="max_order_fraction" type="number" step="0.001" min="0.001" max="1"></label>
+      <label>فاصله دریافت داده (ثانیه)<input name="market_poll_interval_seconds" type="number" step="5" min="30" max="300"></label>
+     </div></article>
+     <article class="panel-card settings-section"><div class="panel-heading"><div><p class="eyebrow">STRATEGY PARAMETERS</p><h3>پارامترهای Momentum</h3></div><b class="section-number">04</b></div><div class="field-grid">
+      <label>Fast SMA Window<input name="feature_fast_window" type="number" min="2" max="100"></label>
+      <label>Slow SMA Window<input name="feature_slow_window" type="number" min="3" max="500"></label>
+      <label>Momentum Window<input name="feature_momentum_window" type="number" min="2" max="500"></label>
+      <label>حداقل Volume Ratio<input name="min_volume_ratio" type="number" step="0.01" min="0"></label>
+      <label>حداکثر ATR (%)<input name="max_atr_pct" type="number" step="0.001" min="0.001" max="1"></label>
+      <label>حداکثر Realized Volatility<input name="max_realized_volatility" type="number" step="0.001" min="0.001" max="1"></label>
+      <label>Momentum Entry<input name="momentum_entry_threshold" type="number" step="0.001" min="0" max="1"></label>
+      <label>Momentum Exit<input name="momentum_exit_threshold" type="number" step="0.001" min="-1" max="0"></label>
+     </div></article>
+     <div class="form-actions"><span id="settingsMessage" class="muted small"></span><button type="submit" class="btn btn-primary">ذخیره تنظیمات</button></div>
+    </div>
+    <aside class="settings-aside">
+     <article class="panel-card security-card"><div class="security-icon">⌑</div><p class="eyebrow">ENCRYPTED VAULT</p><h3>خزانه امن</h3><p class="muted small">مقادیر در سمت سرور رمزنگاری می‌شوند و مقدار اصلی دوباره نمایش داده نمی‌شود.</p><div class="vault-status"><span>Base RPC URL</span><b id="rpcSecretStatus">تنظیم نشده</b></div><div class="vault-status"><span>Wallet Private Key</span><b id="walletSecretStatus">تنظیم نشده</b></div><button type="button" class="btn btn-outline btn-wide" id="openVaultBtn">مدیریت Secrets</button><p class="vault-warning">کلید خصوصی فقط روی HTTPS وارد شود؛ هرگز آن را در گفت‌وگو، Git یا لاگ ثبت نکنید.</p></article>
+     <article class="panel-card live-lock-card"><div class="live-lock-head"><span class="lock-icon">⌑</span><span id="liveLockBadge" class="status-pill status-warning">LOCKED</span></div><p class="eyebrow">REAL MONEY MODE</p><h3>اجرای واقعی</h3><p class="muted small">فلگ مستقل سرور، کیف پول، Router، Quoter و عبارت تأیید هم‌زمان لازم هستند.</p><div class="live-checks"><span>●</span> Live environment gate <b id="liveGateState">OFF</b></div><div class="live-checks"><span>●</span> Wallet configured <b id="liveWalletState">NO</b></div><button type="button" id="liveModeBtn" class="btn btn-danger btn-wide" disabled>فعال‌سازی Live</button><p class="muted tiny">حالت پیش‌فرض Paper باقی می‌ماند.</p></article>
+    </aside>
+   </form>
+  </section>
+  <section class="page-panel" id="panel-events"><div class="page-heading"><div><p class="eyebrow">IMMUTABLE AUDIT LOG</p><h1>دفتر رویدادها</h1><p class="muted">تصمیم‌ها، تغییرات پیکربندی و رویدادهای سیستمی.</p></div><button id="eventsRefresh" class="btn btn-outline">↻ به‌روزرسانی</button></div><article class="panel-card"><div id="allEvents" class="event-list"><div class="empty-state">در حال خواندن دفتر رویداد…</div></div></article></section>
+ </main>
+ <nav class="mobile-dock" aria-label="ناوبری موبایل"><button class="active" data-panel="overview"><span>◈</span><small>خانه</small></button><button data-panel="strategy"><span>⌁</span><small>بازار</small></button><button data-panel="backtest"><span>▥</span><small>بک‌تست</small></button><button data-panel="settings"><span>⚙</span><small>تنظیمات</small></button><button data-panel="events"><span>◷</span><small>رویداد</small></button></nav>
+</div>
+<div id="vaultModal" class="modal-backdrop" hidden><div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="vaultTitle"><button class="modal-close" id="closeVault" aria-label="بستن">×</button><p class="eyebrow">SECURE CREDENTIAL STORAGE</p><h2 id="vaultTitle">خزانه امن</h2><p class="muted small">مقدار خام فقط در این درخواست فرستاده می‌شود و بعد از ثبت پاک خواهد شد.</p><form id="vaultForm" class="form-stack"><label>Base RPC HTTPS URL<input name="base_rpc_url" type="password" autocomplete="off" placeholder="https://…"></label><label>Wallet Private Key<input name="wallet_private_key" type="password" autocomplete="new-password" placeholder="0x…"></label><button class="btn btn-primary btn-wide" type="submit">رمزنگاری و ذخیره در سرور</button><p id="vaultMessage" class="form-error" role="status"></p></form></div></div>
+<div id="liveModal" class="modal-backdrop" hidden><div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="liveTitle"><button class="modal-close" id="closeLive" aria-label="بستن">×</button><p class="eyebrow text-danger">HIGH-RISK OPERATION</p><h2 id="liveTitle">فعال‌سازی معامله واقعی</h2><p class="muted small">تراکنش واقعی غیرقابل‌برگشت است. این کار فقط با کلید معتبر، کنترل ریسک و مجوز سرور انجام می‌شود.</p><label>عبارت دقیق زیر را وارد کنید: <b dir="ltr">ENABLE LIVE TRADING</b><input id="liveConfirmation" autocomplete="off" placeholder="ENABLE LIVE TRADING"></label><button id="confirmLiveBtn" class="btn btn-danger btn-wide">تأیید و فعال‌سازی Live</button><p id="liveMessage" class="form-error" role="alert"></p></div></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body></html>
