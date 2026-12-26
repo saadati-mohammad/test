@@ -67,6 +67,9 @@ class RuntimeStore:
             """CREATE TABLE IF NOT EXISTS app_admin (
                 username TEXT PRIMARY KEY, password_hash TEXT NOT NULL, created_at_ms BIGINT NOT NULL
             )""",
+            """CREATE TABLE IF NOT EXISTS app_bootstrap_lock (
+                lock_id BIGINT PRIMARY KEY
+            )""",
             """CREATE TABLE IF NOT EXISTS app_sessions (
                 session_hash TEXT PRIMARY KEY,
                 username TEXT NOT NULL REFERENCES app_admin(username) ON DELETE CASCADE,
@@ -122,6 +125,9 @@ class RuntimeStore:
         with self._connection() as conn:
             for statement in statements:
                 conn.execute(self._sql(statement))
+            conn.execute(
+                self._sql("INSERT INTO app_bootstrap_lock (lock_id) VALUES (1) ON CONFLICT(lock_id) DO NOTHING")
+            )
             if self.is_postgres:
                 conn.execute(
                     """CREATE OR REPLACE FUNCTION reject_paper_mutation() RETURNS trigger AS $$
@@ -169,6 +175,12 @@ class RuntimeStore:
     def create_admin(self, username: str, password_hash: str, created_at_ms: int) -> None:
         try:
             with self._connection() as conn:
+                lock_suffix = " FOR UPDATE" if self.is_postgres else ""
+                conn.execute(
+                    self._sql("SELECT lock_id FROM app_bootstrap_lock WHERE lock_id = 1" + lock_suffix)
+                ).fetchone()
+                if conn.execute(self._sql("SELECT username FROM app_admin LIMIT 1")).fetchone():
+                    raise RuntimeStoreError("admin account has already been initialized")
                 conn.execute(
                     self._sql(
                         "INSERT INTO app_admin (username, password_hash, created_at_ms) "
@@ -176,6 +188,8 @@ class RuntimeStore:
                     ),
                     (username, password_hash, created_at_ms),
                 )
+        except RuntimeStoreError:
+            raise
         except Exception as exc:
             raise RuntimeStoreError("admin account already exists or could not be created") from exc
 

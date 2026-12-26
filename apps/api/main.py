@@ -104,7 +104,7 @@ def create_app(
     store: RuntimeStore | None = None,
     vault: SecretVault | None = None,
     bootstrap_token: str | None = None,
-    start_worker: bool = True,
+    start_worker: bool | None = None,
 ) -> FastAPI:
     attempts: dict[str, deque[int]] = defaultdict(deque)
 
@@ -118,7 +118,12 @@ def create_app(
         app.state.store = runtime_store
         app.state.vault = secret_vault
         app.state.worker_task = None
-        if start_worker:
+        worker_enabled = (
+            start_worker
+            if start_worker is not None
+            else os.getenv("RUN_WORKER", "true").lower() == "true"
+        )
+        if worker_enabled:
             from apps.worker.runner import run_worker
 
             app.state.worker_task = asyncio.create_task(
@@ -195,13 +200,23 @@ def create_app(
             raise HTTPException(status_code=403, detail="درخواست به‌دلیل CSRF رد شد.")
         return current
 
-    def session_cookie(response: Response, token: str) -> None:
+    def session_cookie(response: Response, token: str, csrf_token: str) -> None:
+        secure_cookie = os.getenv("APP_ENV", "development") == "production"
         response.set_cookie(
             SESSION_COOKIE,
             token,
             max_age=SESSION_LIFETIME_MS // 1000,
             httponly=True,
-            secure=os.getenv("APP_ENV", "development") == "production",
+            secure=secure_cookie,
+            samesite="strict",
+            path="/",
+        )
+        response.set_cookie(
+            "csrf_token",
+            csrf_token,
+            max_age=SESSION_LIFETIME_MS // 1000,
+            httponly=False,
+            secure=secure_cookie,
             samesite="strict",
             path="/",
         )
@@ -265,7 +280,7 @@ def create_app(
             created_at_ms=now,
             expires_at_ms=now + SESSION_LIFETIME_MS,
         )
-        session_cookie(response, session_token)
+        session_cookie(response, session_token, csrf_token)
         _event(current_store, "admin_bootstrapped", {"username": payload.username})
         return {"authenticated": True, "username": payload.username, "csrf_token": csrf_token}
 
@@ -293,7 +308,7 @@ def create_app(
             created_at_ms=now,
             expires_at_ms=now + SESSION_LIFETIME_MS,
         )
-        session_cookie(response, session_token)
+        session_cookie(response, session_token, csrf_token)
         _event(current_store, "admin_login", {"username": payload.username})
         return {"authenticated": True, "username": payload.username, "csrf_token": csrf_token}
 
@@ -307,6 +322,7 @@ def create_app(
         current = authenticate_mutation(request)
         get_store(request).delete_session(str(current["session_hash"]))
         response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, samesite="strict")
+        response.delete_cookie("csrf_token", path="/", httponly=False, samesite="strict")
         return {"authenticated": False}
 
     @app.get("/api/settings")
@@ -327,6 +343,15 @@ def create_app(
     async def update_settings(payload: SettingsRequest, request: Request):
         authenticate_mutation(request)
         current_store = get_store(request)
+        existing = _safe_settings(current_store)
+        if (
+            payload.trading_mode != existing.trading_mode
+            or payload.automation_enabled != existing.automation_enabled
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="حالت معامله و کنترل Worker فقط از بخش کنترل عملیات تغییر می‌کنند.",
+            )
         settings = RuntimeSettings.model_validate(payload.model_dump())
         _save_settings(current_store, settings)
         _event(current_store, "settings_updated", {"fields": sorted(payload.model_fields_set)})
@@ -388,6 +413,18 @@ def create_app(
                 raise HTTPException(status_code=409, detail="ابتدا Pool و توکن‌ها را تنظیم کنید.")
             if not settings.router_address or not settings.quoter_address:
                 raise HTTPException(status_code=409, detail="Router و Quoter باید پیکربندی شوند.")
+            risk_path = Path(os.getenv("RISK_ENGINE_PATH", "./target/release/risk-engine"))
+            if not risk_path.is_file() or not os.access(risk_path, os.X_OK):
+                raise HTTPException(status_code=503, detail="موتور ریسک Rust در دسترس نیست.")
+            try:
+                request.app.state.vault.decrypt(
+                    current_store.get_secret("WALLET_PRIVATE_KEY") or ""
+                )
+                request.app.state.vault.decrypt(
+                    current_store.get_secret("BASE_RPC_URL") or ""
+                )
+            except Exception as exc:
+                raise HTTPException(status_code=503, detail="خزانه امن قابل رمزگشایی نیست.") from exc
             if payload.confirmation != "ENABLE LIVE TRADING":
                 raise HTTPException(status_code=422, detail="عبارت تأیید Live صحیح نیست.")
             current_store.put_setting("live_armed", True, _now_ms())
@@ -450,10 +487,27 @@ def create_app(
             for key, value in list(paper.items()):
                 if hasattr(value, "to_eng_string"):
                     paper[key] = str(value)
+        candles = []
+        if settings.pool_address:
+            try:
+                candles = [
+                    candle.model_dump(mode="json")
+                    for candle in current_store.load_closed_candles(
+                        chain_id=8453,
+                        pool_address=settings.pool_address,
+                        timeframe="minute",
+                        aggregate=1,
+                        as_of_ms=_now_ms(),
+                        limit=120,
+                    )
+                ]
+            except Exception:
+                LOGGER.exception("failed to load dashboard candles")
         risk_path = os.getenv("RISK_ENGINE_PATH", "./target/release/risk-engine")
         return {
             "settings": settings.model_dump(mode="json"),
             "market": snapshot,
+            "candles": candles,
             "paper": paper,
             "events": current_store.latest_events(30),
             "system": {
