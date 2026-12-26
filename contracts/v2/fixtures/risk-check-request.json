@@ -1,0 +1,28 @@
+{
+  "schema_version": 2,
+  "request_id": "risk-check-v2-fixture-001",
+  "intent": {
+    "notional": 25.0,
+    "current_asset_exposure": 40.0,
+    "proposed_asset_exposure": 50.0,
+    "current_total_exposure": 80.0,
+    "proposed_total_exposure": 100.0,
+    "current_daily_loss": 10.0,
+    "current_drawdown_fraction": 0.02,
+    "pool_liquidity": 500000.0,
+    "estimated_slippage_bps": 10.0,
+    "market_data_age_ms": 3000,
+    "reduce_only": false
+  },
+  "limits": {
+    "max_order_notional": 100.0,
+    "max_asset_exposure": 250.0,
+    "max_total_exposure": 500.0,
+    "max_daily_loss": 200.0,
+    "max_drawdown_fraction": 0.05,
+    "min_pool_liquidity": 250000.0,
+    "max_slippage_bps": 50.0,
+    "max_market_data_age_ms": 2000,
+    "trading_paused": false
+  }
+}

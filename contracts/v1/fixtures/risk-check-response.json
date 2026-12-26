@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "request_id": "risk-check-fixture-001",
+  "approved": false,
+  "reject_reason": "stale_market_data",
+  "evaluated_at_ms": 1766700000000
+}

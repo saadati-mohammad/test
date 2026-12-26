@@ -1,0 +1,194 @@
+from __future__ import annotations
+
+import asyncio
+import time
+
+import pytest
+
+from core.app_settings import RuntimeSettings
+from core.execution.live_service import LiveTradeService, LiveTradeServiceError
+
+
+class SettingsStore:
+    def __init__(self, values: dict[str, object]) -> None:
+        self.values = values
+
+    def get_setting(self, key: str) -> object | None:
+        return self.values.get(key)
+
+
+def build_service(*, expires_at_ms: int, automation_enabled: bool = False):
+    store = SettingsStore({
+        "live_armed": True,
+        "live_arm_expires_at_ms": expires_at_ms,
+    })
+    settings = RuntimeSettings(
+        trading_mode="live",
+        automation_enabled=automation_enabled,
+    )
+    return LiveTradeService(store, None, settings)
+
+
+def test_live_execution_remains_locked_by_server_flag(monkeypatch) -> None:
+    monkeypatch.setenv("LIVE_TRADING_FEATURE_ENABLED", "false")
+    expiry = time.time_ns() // 1_000_000 + 60_000
+    service = build_service(expires_at_ms=expiry)
+    with pytest.raises(LiveTradeServiceError, match="server kill switch"):
+        service._require_armed()
+
+
+def test_live_arm_lease_must_be_unexpired(monkeypatch) -> None:
+    monkeypatch.setenv("LIVE_TRADING_FEATURE_ENABLED", "true")
+    expiry = time.time_ns() // 1_000_000 - 1
+    service = build_service(expires_at_ms=expiry)
+    with pytest.raises(LiveTradeServiceError, match="lease expired"):
+        service._require_armed()
+
+
+def test_manual_live_mode_does_not_enable_worker_automation(monkeypatch) -> None:
+    monkeypatch.setenv("LIVE_TRADING_FEATURE_ENABLED", "true")
+    expiry = time.time_ns() // 1_000_000 + 60_000
+    service = build_service(expires_at_ms=expiry, automation_enabled=False)
+    service._require_armed()
+    with pytest.raises(LiveTradeServiceError, match="automation is not enabled"):
+        service._require_armed(automatic=True)
+
+
+
+class _FakeVault:
+    def decrypt(self, value: str) -> str:
+        return "https://base-rpc.example.invalid"
+
+
+def _claim_live_operation(store, *, operation_id: str, owner: str = "operator",
+                          state: str = "submitted", transaction_hash: str | None = None,
+                          created_at_ms: int | None = None) -> None:
+    now = time.time_ns() // 1_000_000
+    claim_time = created_at_ms if created_at_ms is not None else now
+    assert store.claim_live_execution(
+        operation_id=operation_id,
+        quote_id="quote-" + operation_id[-12:],
+        owner=owner,
+        wallet_address="0x0000000000000000000000000000000000000001",
+        operation="swap",
+        created_at_ms=claim_time,
+    )
+    if state == "claimed":
+        return
+    store.update_live_execution(
+        operation_id=operation_id,
+        state="broadcast_pending",
+        transaction_hash=transaction_hash,
+        updated_at_ms=claim_time + 1,
+    )
+    if state == "submitted":
+        store.update_live_execution(
+            operation_id=operation_id,
+            state="submitted",
+            transaction_hash=transaction_hash,
+            updated_at_ms=claim_time + 2,
+        )
+
+
+def test_reconciliation_does_not_unlock_a_hash_not_seen_by_rpc(tmp_path, monkeypatch) -> None:
+    from core.runtime_store import RuntimeStore
+
+    now = time.time_ns() // 1_000_000
+    store = RuntimeStore(f"sqlite:///{tmp_path / 'reconcile-unseen.sqlite3'}")
+    store.put_secret("BASE_RPC_URL", "encrypted-rpc", now)
+    operation_id = "swap:unseen-transaction"
+    tx_hash = "0x" + "b" * 64
+    _claim_live_operation(
+        store, operation_id=operation_id, state="submitted", transaction_hash=tx_hash
+    )
+    service = LiveTradeService(store, _FakeVault(), RuntimeSettings())
+
+    monkeypatch.setattr(
+        LiveTradeService,
+        "_read_transaction_status",
+        staticmethod(lambda rpc, tx: {"status": "not_seen_unresolved"}),
+    )
+    result = asyncio.run(service.reconcile_operation(
+        operation_id=operation_id, owner="operator"
+    ))
+
+    assert result["status"] == "not_seen_unresolved"
+    assert result["retryable"] is False
+    assert store.live_execution(operation_id)["state"] == "submitted"
+    assert store.claim_live_execution(
+        operation_id="swap:other",
+        quote_id="quote-other",
+        owner="operator",
+        wallet_address="0x0000000000000000000000000000000000000001",
+        operation="swap",
+        created_at_ms=now + 10,
+    ) is False
+    store.close()
+
+
+def test_reconciliation_releases_wallet_only_after_confirmations(tmp_path, monkeypatch) -> None:
+    from core.runtime_store import RuntimeStore
+
+    now = time.time_ns() // 1_000_000
+    store = RuntimeStore(f"sqlite:///{tmp_path / 'reconcile-confirmed.sqlite3'}")
+    store.put_secret("BASE_RPC_URL", "encrypted-rpc", now)
+    operation_id = "swap:confirmed-transaction"
+    tx_hash = "0x" + "c" * 64
+    _claim_live_operation(
+        store, operation_id=operation_id, state="submitted", transaction_hash=tx_hash
+    )
+    service = LiveTradeService(store, _FakeVault(), RuntimeSettings())
+    monkeypatch.setattr(
+        LiveTradeService,
+        "_read_transaction_status",
+        staticmethod(lambda rpc, tx: {
+            "status": "confirmed",
+            "block_number": 100,
+            "confirmations": 12,
+            "gas_used": 21_000,
+            "effective_gas_price_wei": 1,
+        }),
+    )
+
+    result = asyncio.run(service.reconcile_operation(
+        operation_id=operation_id, owner="operator"
+    ))
+
+    assert result["status"] == "confirmed"
+    assert store.live_execution(operation_id)["state"] == "confirmed"
+    assert store.claim_live_execution(
+        operation_id="swap:after-finality",
+        quote_id="quote-after",
+        owner="operator",
+        wallet_address="0x0000000000000000000000000000000000000001",
+        operation="swap",
+        created_at_ms=now + 20,
+    ) is True
+    store.close()
+
+
+def test_stale_pre_sign_claim_can_be_reconciled_as_aborted(tmp_path) -> None:
+    from core.runtime_store import RuntimeStore
+
+    now = time.time_ns() // 1_000_000
+    store = RuntimeStore(f"sqlite:///{tmp_path / 'reconcile-abort.sqlite3'}")
+    operation_id = "swap:stale-before-sign"
+    _claim_live_operation(
+        store,
+        operation_id=operation_id,
+        state="claimed",
+        created_at_ms=now - 130_000,
+    )
+    service = LiveTradeService(store, _FakeVault(), RuntimeSettings())
+
+    result = asyncio.run(service.reconcile_operation(
+        operation_id=operation_id, owner="operator"
+    ))
+
+    assert result == {
+        "operation_id": operation_id,
+        "status": "aborted",
+        "retryable": True,
+    }
+    assert store.live_execution(operation_id)["state"] == "aborted"
+    store.close()

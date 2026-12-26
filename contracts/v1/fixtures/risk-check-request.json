@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "request_id": "risk-check-fixture-001",
+  "intent": {
+    "notional": 25.0,
+    "proposed_asset_exposure": 50.0,
+    "estimated_slippage_bps": 10.0,
+    "market_data_age_ms": 3000
+  },
+  "limits": {
+    "max_order_notional": 100.0,
+    "max_asset_exposure": 250.0,
+    "max_slippage_bps": 50.0,
+    "max_market_data_age_ms": 2000
+  }
+}
