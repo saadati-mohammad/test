@@ -401,7 +401,9 @@ def test_live_drawdown_peak_survives_utc_day_rollover(tmp_path) -> None:
 
 
 
-def test_reconciliation_keeps_wallet_locked_until_base_finalized_head(tmp_path, monkeypatch) -> None:
+def test_reconciliation_keeps_wallet_locked_until_base_finalized_head(
+    tmp_path, monkeypatch
+) -> None:
     from core.runtime_store import RuntimeStore
 
     now = time.time_ns() // 1_000_000

@@ -217,7 +217,7 @@ async function submitLiveAction(){
    body:JSON.stringify({quote_id:currentLiveQuote.quote_id,confirmation:phrase})
   });
   $("#liveActionModal").hidden=true;liveAction=null;
-  showToast(approve?(result.transaction_hash?"Approval submitted; awaiting Base finality":"Allowance already sufficient"):"Swap submitted; waiting for Base finalized head: "+result.transaction_hash);
+  showToast(approve?(result.transaction_hash?"Approval submitted; awaiting finality":"Allowance already sufficient"):"Swap submitted; awaiting 12 Base confirmations: "+result.transaction_hash);
   await refresh();
  }catch(e){$("#liveActionError").textContent=e.message;showToast(e.message,true)}
 }
