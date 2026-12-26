@@ -432,7 +432,7 @@ class LiveTradeService:
             tx_hash = result.transaction_hash if result else None
             self.store.insert_event(
                 event_id=secrets.token_hex(16),
-                event_type="live_allowance_approved" if result else "live_allowance_already_sufficient",
+                event_type="live_allowance_included" if result else "live_allowance_already_sufficient",
                 severity="critical" if result else "warning",
                 occurred_at_ms=time.time_ns() // 1_000_000,
                 payload={
@@ -443,17 +443,20 @@ class LiveTradeService:
                     "transaction_hash": tx_hash,
                 },
             )
-            self.store.update_live_execution(
-                operation_id=operation_id,
-                state="confirmed" if result else "already_sufficient",
-                transaction_hash=tx_hash,
-                updated_at_ms=time.time_ns() // 1_000_000,
-            )
-            pending["allowance_sufficient"] = True
+            if result is None:
+                self.store.update_live_execution(
+                    operation_id=operation_id,
+                    state="already_sufficient",
+                    transaction_hash=None,
+                    updated_at_ms=time.time_ns() // 1_000_000,
+                )
+            pending["allowance_sufficient"] = result is None
             pending["approval_transaction_hash"] = tx_hash
             self.store.put_setting(self._pending_key(owner), pending, now)
             return {
-                "approved": True,
+                "approved": result is None,
+                "submitted": result is not None,
+                "awaiting_finality": result is not None,
                 "transaction_hash": tx_hash,
                 "already_sufficient": result is None,
                 "exact_amount": quote.amount_in,
@@ -613,7 +616,7 @@ class LiveTradeService:
             confirmed_at = time.time_ns() // 1_000_000
             self.store.insert_event(
                 event_id=secrets.token_hex(16),
-                event_type="live_transaction_confirmed",
+                event_type="live_transaction_included",
                 severity="critical",
                 occurred_at_ms=confirmed_at,
                 payload={
@@ -626,15 +629,10 @@ class LiveTradeService:
                     "status": result.status,
                 },
             )
-            self.store.update_live_execution(
-                operation_id=operation_id,
-                state="confirmed",
-                transaction_hash=result.transaction_hash,
-                updated_at_ms=confirmed_at,
-            )
             self.store.put_setting(self._pending_key(owner), None, confirmed_at)
             return {
-                "confirmed": True,
+                "submitted": True,
+                "awaiting_finality": True,
                 "transaction_hash": result.transaction_hash,
                 "block_number": result.block_number,
                 "gas_used": result.gas_used,
@@ -826,4 +824,4 @@ class LiveTradeService:
             automatic=True,
             idempotency_key=f"signal:{signal_id}",
         )
-        return {"status": "confirmed", "retryable": False, **result}
+        return {"status": "submitted", "retryable": False, **result}
