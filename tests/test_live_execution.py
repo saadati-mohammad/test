@@ -353,3 +353,34 @@ def test_worker_keeps_live_risk_monitor_running_with_automation_stopped(
     assert next_delay == 15
     assert calls == ["tick"]
     store.close()
+
+
+
+def test_live_drawdown_peak_survives_utc_day_rollover(tmp_path) -> None:
+    from core.runtime_store import RuntimeStore
+
+    store = RuntimeStore(f"sqlite:///{tmp_path / 'live-drawdown-days.sqlite3'}")
+    service = LiveTradeService(store, _FakeVault(), RuntimeSettings())
+    current_day_start = (
+        (time.time_ns() // 1_000_000) // 86_400_000
+    ) * 86_400_000
+    first_day_ms = current_day_start + 1_000
+
+    first_loss, first_drawdown = service._update_live_risk_state(
+        wallet_address="0x0000000000000000000000000000000000000001",
+        equity=Decimal("10000"),
+        now_ms=first_day_ms,
+    )
+    assert first_loss == Decimal("0")
+    assert first_drawdown == Decimal("0")
+
+    next_day_ms = current_day_start + 86_400_000 + 1_000
+    daily_loss, drawdown = service._update_live_risk_state(
+        wallet_address="0x0000000000000000000000000000000000000001",
+        equity=Decimal("9000"),
+        now_ms=next_day_ms,
+    )
+
+    assert daily_loss == Decimal("0")
+    assert drawdown == Decimal("0.1")
+    store.close()
