@@ -572,6 +572,7 @@ def create_app(
         current_store = get_store(request)
         settings = _safe_settings(current_store)
         secrets_set = current_store.secret_names()
+        live_arm_expiry = current_store.get_setting("live_arm_expires_at_ms")
         snapshot = current_store.latest_snapshot(settings.pool_address) if settings.pool_address else None
         account = current_store.paper_account("default")
         paper: dict[str, Any] | None = None
