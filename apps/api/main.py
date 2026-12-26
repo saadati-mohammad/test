@@ -85,6 +85,10 @@ class LiveActionRequest(BaseModel):
     confirmation: str | None = Field(default=None, max_length=80)
 
 
+class LiveReconcileRequest(BaseModel):
+    operation_id: str = Field(min_length=1, max_length=256)
+
+
 def _now_ms() -> int:
     return time.time_ns() // 1_000_000
 
@@ -670,6 +674,47 @@ def create_app(
             "operator_quote": public_quote(pending),
             "worker_quote": public_quote(worker_pending),
         }
+
+    @app.get("/api/live/operations")
+    async def live_operations(
+        request: Request, limit: int = 50
+    ) -> dict[str, Any]:
+        authenticate(request)
+        if not 1 <= limit <= 200:
+            raise HTTPException(status_code=422, detail="limit must be between 1 and 200")
+        current_store = get_store(request)
+        operator = str(request.state.operator)
+        operations = [
+            operation
+            for operation in current_store.live_executions(limit, unresolved_only=True)
+            if operation["owner"] in {operator, "worker"}
+        ]
+        return {"operations": operations}
+
+    @app.post("/api/live/reconcile")
+    async def live_reconcile(
+        payload: LiveReconcileRequest, request: Request
+    ) -> dict[str, Any]:
+        authenticate_mutation(request)
+        current_store = get_store(request)
+        from core.execution.live_service import LiveTradeService
+
+        service = LiveTradeService(
+            current_store, request.app.state.vault, _safe_settings(current_store)
+        )
+        try:
+            # This route is read-only against Base RPC and never broadcasts a transaction.
+            return await service.reconcile_operation(
+                operation_id=payload.operation_id,
+                owner=str(request.state.operator),
+            )
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except Exception as exc:
+            LOGGER.exception("live transaction reconciliation failed")
+            raise HTTPException(
+                status_code=503, detail="Live reconciliation service is unavailable."
+            ) from exc
 
     @app.post("/api/live/quote")
     async def live_quote(payload: LiveQuoteRequest, request: Request) -> dict[str, Any]:
