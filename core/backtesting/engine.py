@@ -17,7 +17,13 @@ from core.risk_reference import (
     RiskEngineLimitsV2,
     validate_v2,
 )
-from core.strategies.momentum import MomentumParameters, evaluate_momentum_signal
+from core.strategies.mean_reversion import MeanReversionParameters
+from core.strategies.momentum import MomentumParameters
+from core.strategies.registry import (
+    StrategyParameters,
+    evaluate_strategy_signal,
+    strategy_version,
+)
 
 ZERO = Decimal("0")
 ONE = Decimal("1")
@@ -60,6 +66,7 @@ class BacktestConfig:
     daily_loss_limit: Decimal = Decimal("50")
     max_drawdown_fraction: Decimal = Decimal("0.05")
     min_pool_liquidity: Decimal = Decimal("250000")
+    strategy_id: str = "baseline-momentum"
     pool_liquidity_quote_assumption: Decimal | None = None
     max_slippage_bps: Decimal = Decimal("75")
     max_fills: int = 100_000
@@ -83,6 +90,8 @@ class BacktestConfig:
             value = getattr(self, field)
             if not isinstance(value, Decimal) or not value.is_finite() or value < ZERO:
                 raise ValueError(f"{field} must be non-negative and finite")
+        if self.strategy_id not in {"baseline-momentum", "range-mean-reversion"}:
+            raise ValueError("unsupported strategy_id")
         if self.max_order_fraction > ONE or self.max_drawdown_fraction > ONE:
             raise ValueError("order and drawdown fractions cannot exceed 1")
         if self.max_asset_exposure > self.max_total_exposure:
@@ -208,11 +217,15 @@ class BacktestEngine:
         *,
         config: BacktestConfig | None = None,
         feature_config: OhlcvFeatureConfig | None = None,
-        strategy_parameters: MomentumParameters | None = None,
+        strategy_parameters: StrategyParameters | None = None,
     ) -> None:
         self.config = config or BacktestConfig()
         self.feature_config = feature_config or OhlcvFeatureConfig()
-        self.strategy_parameters = strategy_parameters or MomentumParameters()
+        self.strategy_parameters = strategy_parameters or (
+            MomentumParameters()
+            if self.config.strategy_id == "baseline-momentum"
+            else MeanReversionParameters()
+        )
 
     @classmethod
     def from_runtime_settings(
@@ -234,6 +247,7 @@ class BacktestEngine:
                 daily_loss_limit=settings.max_daily_loss,
                 max_drawdown_fraction=settings.max_drawdown_fraction,
                 min_pool_liquidity=settings.min_pool_liquidity,
+                strategy_id=settings.strategy_id,
                 pool_liquidity_quote_assumption=pool_liquidity_quote_assumption,
                 max_slippage_bps=settings.max_slippage_bps,
             ),
@@ -245,12 +259,16 @@ class BacktestEngine:
                 volatility_window=settings.feature_volatility_window,
                 volume_window=settings.feature_volume_window,
             ),
-            strategy_parameters=MomentumParameters(
-                momentum_entry_threshold=float(settings.momentum_entry_threshold),
-                momentum_exit_threshold=float(settings.momentum_exit_threshold),
-                minimum_volume_ratio=float(settings.min_volume_ratio),
-                maximum_atr_pct=float(settings.max_atr_pct),
-                maximum_realized_volatility=float(settings.max_realized_volatility),
+            strategy_parameters=(
+                MomentumParameters(
+                    momentum_entry_threshold=float(settings.momentum_entry_threshold),
+                    momentum_exit_threshold=float(settings.momentum_exit_threshold),
+                    minimum_volume_ratio=float(settings.min_volume_ratio),
+                    maximum_atr_pct=float(settings.max_atr_pct),
+                    maximum_realized_volatility=float(settings.max_realized_volatility),
+                )
+                if settings.strategy_id == "baseline-momentum"
+                else MeanReversionParameters()
             ),
         )
 
@@ -376,7 +394,8 @@ class BacktestEngine:
                         as_of_ms=close_at,
                         config=self.feature_config,
                     )
-                    pending = evaluate_momentum_signal(
+                    pending = evaluate_strategy_signal(
+                        self.config.strategy_id,
                         features,
                         candle,
                         parameters=self.strategy_parameters,
@@ -415,7 +434,8 @@ class BacktestEngine:
                     as_of_ms=close_at,
                     config=self.feature_config,
                 )
-                pending = evaluate_momentum_signal(
+                pending = evaluate_strategy_signal(
+                    self.config.strategy_id,
                     features,
                     candle,
                     parameters=self.strategy_parameters,
@@ -552,8 +572,8 @@ class BacktestEngine:
             start_at_ms=first.bucket_start_ms,
             end_at_ms=history[-1].bucket_start_ms + history[-1].interval_seconds * 1000,
             bars_used=len(history) - evaluation_start_index,
-            strategy_id="baseline-momentum",
-            strategy_version="1.0.0",
+            strategy_id=cfg.strategy_id,
+            strategy_version=strategy_version(cfg.strategy_id),
             parameters_hash=parameter_hash,
             config=config_payload,
             metrics=metrics,

@@ -72,11 +72,13 @@ class ControlRequest(BaseModel):
 
 class BacktestRequest(BaseModel):
     limit: int = Field(default=1000, ge=40, le=10000)
+    strategy_id: Literal["baseline-momentum", "range-mean-reversion"] = "baseline-momentum"
     pool_liquidity_quote_assumption: Decimal | None = Field(default=None, gt=0, max_digits=30)
 
 
 class WalkForwardRequest(BaseModel):
     limit: int = Field(default=1000, ge=100, le=10000)
+    strategy_id: Literal["baseline-momentum", "range-mean-reversion"] = "baseline-momentum"
     training_bars: int = Field(default=300, ge=40, le=9000)
     test_bars: int = Field(default=100, ge=20, le=2000)
     folds: int = Field(default=3, ge=1, le=20)
@@ -993,7 +995,7 @@ def create_app(
         try:
             report = run_walk_forward(
                 BacktestEngine.from_runtime_settings(
-                    settings,
+                    settings.model_copy(update={"strategy_id": payload.strategy_id}),
                     pool_liquidity_quote_assumption=payload.pool_liquidity_quote_assumption,
                 ),
                 candles,
@@ -1045,7 +1047,7 @@ def create_app(
         from core.backtesting.engine import BacktestEngine
         try:
             report = BacktestEngine.from_runtime_settings(
-                settings,
+                settings.model_copy(update={"strategy_id": payload.strategy_id}),
                 pool_liquidity_quote_assumption=payload.pool_liquidity_quote_assumption,
             ).run(candles)
         except Exception as exc:

@@ -16,6 +16,7 @@ class RuntimeSettings(BaseModel):
     chain_id: Literal[8453] = 8453
     trading_mode: Literal["paper", "live"] = "paper"
     automation_enabled: bool = False
+    strategy_id: Literal["baseline-momentum", "range-mean-reversion"] = "baseline-momentum"
     pool_address: str = ""
     base_token_address: str = ""
     quote_token_address: str = BASE_USDC
@@ -82,6 +83,8 @@ class RuntimeSettings(BaseModel):
             raise ValueError("max_order_notional cannot exceed max_total_exposure")
         if self.max_asset_exposure > self.max_total_exposure:
             raise ValueError("max_asset_exposure cannot exceed max_total_exposure")
+        if self.trading_mode == "live" and self.strategy_id != "baseline-momentum":
+            raise ValueError("Live execution currently permits only baseline-momentum")
         if self.automation_enabled and (not self.pool_address or not self.base_token_address):
             raise ValueError("configure a pool and base-token address before enabling automation")
         return self

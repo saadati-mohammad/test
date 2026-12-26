@@ -61,6 +61,8 @@ class LiveTradeService:
             raise LiveTradeServiceError("Live execution is locked by the server kill switch")
         expires_at = self.store.get_setting("live_arm_expires_at_ms")
         now = time.time_ns() // 1_000_000
+        if self.settings.strategy_id != "baseline-momentum":
+            raise LiveTradeServiceError("Experimental strategies are not permitted in Live mode")
         if (
             self.settings.trading_mode != "live"
             or self.store.get_setting("live_armed") is not True
