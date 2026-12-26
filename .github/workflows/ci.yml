@@ -31,6 +31,12 @@ jobs:
           LIVE_TRADING_FEATURE_ENABLED: "false"
           RUN_WORKER: "false"
         run: pytest
+      - name: Validate Vercel dashboard and same-origin API proxy
+        run: |
+          node --check "api/[...path].js"
+          API_ORIGIN=https://api.example.invalid npm run build
+          npm test
+
       - name: Upload responsive browser screenshots
         if: always()
         uses: actions/upload-artifact@v4

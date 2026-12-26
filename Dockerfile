@@ -10,7 +10,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     APP_ENV=production \
     LIVE_TRADING_FEATURE_ENABLED=false \
-    RUN_WORKER=true \
+    RUN_WORKER=false \
     RISK_ENGINE_PATH=/usr/local/bin/risk-engine \
     PORT=10000
 WORKDIR /app

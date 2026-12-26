@@ -1,3 +1,21 @@
+# Two independent Render processes share one encrypted runtime store.
+# NOTE: Render background workers do not have a Free compute plan. The worker's
+# 0.5c-512mb plan is billable; review current pricing and obtain owner approval
+# before syncing this Blueprint. No resource is created by committing this file.
+envVarGroups:
+  - name: atlas-shared-runtime
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: APP_ENCRYPTION_KEY
+        generateValue: true
+      - key: LIVE_TRADING_FEATURE_ENABLED
+        value: "false"
+      - key: RISK_ENGINE_PATH
+        value: /usr/local/bin/risk-engine
+      - key: LOG_LEVEL
+        value: INFO
+
 services:
   - type: web
     name: atlas-crypto-agent
@@ -10,24 +28,33 @@ services:
     autoDeployTrigger: checksPass
     healthCheckPath: /readyz
     envVars:
-      - key: APP_ENV
-        value: production
+      - fromGroup: atlas-shared-runtime
       - key: DATABASE_URL
         fromDatabase:
           name: atlas-crypto-agent-db
           property: connectionString
-      - key: APP_ENCRYPTION_KEY
-        generateValue: true
       - key: ADMIN_BOOTSTRAP_TOKEN
         generateValue: true
-      - key: LIVE_TRADING_FEATURE_ENABLED
-        value: "false"
       - key: RUN_WORKER
-        value: "true"
-      - key: RISK_ENGINE_PATH
-        value: /usr/local/bin/risk-engine
-      - key: LOG_LEVEL
-        value: INFO
+        value: "false"
+
+  - type: worker
+    name: atlas-crypto-agent-worker
+    runtime: docker
+    plan: 0.5c-512mb
+    region: frankfurt
+    branch: main
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: python -m apps.worker.runner
+    autoDeployTrigger: checksPass
+    maxShutdownDelaySeconds: 120
+    envVars:
+      - fromGroup: atlas-shared-runtime
+      - key: DATABASE_URL
+        fromDatabase:
+          name: atlas-crypto-agent-db
+          property: connectionString
 
 databases:
   - name: atlas-crypto-agent-db

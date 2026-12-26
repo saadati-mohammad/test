@@ -530,3 +530,26 @@ async def run_worker(store: RuntimeStore, vault: SecretVault) -> None:
             }, "warning")
             delay = 30
         await asyncio.sleep(max(5, min(delay, 300)))
+
+
+
+def main() -> None:
+    """Run the standalone background worker process."""
+    logging.basicConfig(
+        level=os.getenv("LOG_LEVEL", "INFO").upper(),
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    )
+    database_url = os.getenv("DATABASE_URL", "sqlite:///./data/crypto_agent.db")
+    encryption_key = os.getenv("APP_ENCRYPTION_KEY", "")
+    if len(encryption_key) < 32:
+        raise RuntimeError("APP_ENCRYPTION_KEY must be configured for the worker process")
+    store = RuntimeStore(database_url)
+    try:
+        vault = SecretVault(encryption_key)
+        asyncio.run(run_worker(store, vault))
+    finally:
+        store.close()
+
+
+if __name__ == "__main__":
+    main()
