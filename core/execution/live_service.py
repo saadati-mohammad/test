@@ -1,0 +1,529 @@
+"""Quote, risk-check, exact approval and transaction orchestration for Base V3."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import secrets
+import time
+from dataclasses import asdict, replace
+from datetime import UTC, datetime
+from decimal import Decimal
+from pathlib import Path
+from typing import Any, Literal
+
+from core.app_settings import RuntimeSettings
+from core.contracts.v1 import (
+    RiskCheckRequestV2,
+    RiskEngineIntentV2,
+    RiskEngineLimitsV2,
+)
+from core.execution.uniswap_v3 import (
+    LiveExecutionError,
+    SwapQuote,
+    TransactionResult,
+    UniswapV3BaseExecutor,
+)
+from core.market_data.base_rpc import BaseV3RpcProvider
+from core.risk_engine_client import RustRiskEngineClient
+from core.runtime_store import RuntimeStore
+from core.security import SecretVault
+
+Side = Literal["buy", "sell"]
+
+
+class LiveTradeServiceError(RuntimeError):
+    """Live quote or transaction was blocked."""
+
+
+class LiveTradeService:
+    """All live actions require a separately armed server and an operator context."""
+
+    def __init__(
+        self,
+        store: RuntimeStore,
+        vault: SecretVault,
+        settings: RuntimeSettings,
+    ) -> None:
+        self.store = store
+        self.vault = vault
+        self.settings = settings
+
+    def _require_armed(self, *, automatic: bool = False) -> None:
+        if os.getenv("LIVE_TRADING_FEATURE_ENABLED", "false").lower() != "true":
+            raise LiveTradeServiceError("Live execution is locked by the server kill switch")
+        if self.settings.trading_mode != "live" or self.store.get_setting("live_armed") is not True:
+            raise LiveTradeServiceError("Live mode is not armed")
+        if automatic and not self.settings.automation_enabled:
+            raise LiveTradeServiceError("Live automation is not enabled")
+
+    def _load_executor(self) -> UniswapV3BaseExecutor:
+        encrypted_rpc = self.store.get_secret("BASE_RPC_URL")
+        encrypted_key = self.store.get_secret("WALLET_PRIVATE_KEY")
+        if not encrypted_rpc or not encrypted_key:
+            raise LiveTradeServiceError("Wallet and RPC secrets must be configured")
+        if not self.settings.router_address or not self.settings.quoter_address:
+            raise LiveTradeServiceError("Router and Quoter addresses are not configured")
+        rpc_url = self.vault.decrypt(encrypted_rpc)
+        private_key = self.vault.decrypt(encrypted_key)
+        return UniswapV3BaseExecutor(
+            rpc_url=rpc_url,
+            private_key=private_key,
+            router_address=self.settings.router_address,
+            quoter_address=self.settings.quoter_address,
+            fee_tier=self.settings.uniswap_fee_tier,
+            slippage_bps=int(self.settings.max_slippage_bps),
+            timeout_seconds=12.0,
+        )
+
+    async def _snapshot(self, rpc_url: str) -> Any:
+        async with BaseV3RpcProvider(
+            pool_address=self.settings.pool_address,
+            base_token_address=self.settings.base_token_address,
+            quote_token_address=self.settings.quote_token_address,
+            rpc_url=rpc_url,
+        ) as provider:
+            return await provider.fetch_snapshot()
+
+    def _pending_key(self, owner: str) -> str:
+        return "pending_live_quote:" + owner[:80]
+
+    async def _build_authorization(
+        self,
+        *,
+        side: Side,
+        quote: SwapQuote,
+        executor: UniswapV3BaseExecutor,
+        snapshot: Any,
+    ) -> tuple[RiskCheckRequestV2, Any, dict[str, Any]]:
+        now = time.time_ns() // 1_000_000
+        base_balance, quote_balance = await asyncio.gather(
+            asyncio.to_thread(executor.token_balance, self.settings.base_token_address),
+            asyncio.to_thread(executor.token_balance, self.settings.quote_token_address),
+        )
+        base_balance = Decimal(base_balance)
+        quote_balance = Decimal(quote_balance)
+        if side == "buy" and quote_balance < Decimal(quote.amount_in):
+            raise LiveTradeServiceError("Wallet USDC balance is lower than the requested input")
+        if side == "sell" and base_balance < Decimal(quote.amount_in):
+            raise LiveTradeServiceError("Wallet base-token balance is lower than the requested input")
+
+        price = Decimal(snapshot.price_quote_per_base)
+        current_asset = base_balance * price
+        current_total = current_asset
+        equity = quote_balance + current_asset
+        if equity <= 0:
+            raise LiveTradeServiceError("Wallet has no positive marked portfolio value")
+        if side == "buy":
+            proposed_asset = current_asset + Decimal(quote.expected_amount_out) * price
+            notional = Decimal(quote.amount_in)
+            reduce_only = False
+        else:
+            proposed_asset = max(
+                Decimal("0"),
+                current_asset - Decimal(quote.amount_in) * price,
+            )
+            notional = Decimal(quote.expected_amount_out)
+            reduce_only = True
+        proposed_total = proposed_asset
+
+        utc_day = datetime.fromtimestamp(now / 1000, tz=UTC).date().isoformat()
+        risk_key = "live_risk_state:" + quote.wallet_address.lower()
+        risk_state = self.store.get_setting(risk_key)
+        if not isinstance(risk_state, dict) or risk_state.get("utc_day") != utc_day:
+            risk_state = {
+                "utc_day": utc_day,
+                "day_start_equity": str(equity),
+                "peak_equity": str(equity),
+            }
+        day_start = Decimal(str(risk_state["day_start_equity"]))
+        peak = max(Decimal(str(risk_state["peak_equity"])), equity)
+        risk_state["peak_equity"] = str(peak)
+        self.store.put_setting(risk_key, risk_state, now)
+        daily_loss = max(Decimal("0"), day_start - equity)
+        drawdown = max(Decimal("0"), (peak - equity) / peak) if peak > 0 else Decimal("0")
+
+        order_limit = min(
+            self.settings.max_order_notional,
+            equity * self.settings.max_order_fraction,
+        )
+        if notional > order_limit:
+            raise LiveTradeServiceError(
+                "Requested trade exceeds the configured per-order or equity-fraction limit"
+            )
+
+        limits = RiskEngineLimitsV2(
+            max_order_notional=max(float(order_limit), 0.000001),
+            max_asset_exposure=max(float(self.settings.max_asset_exposure), 0.000001),
+            max_total_exposure=max(float(self.settings.max_total_exposure), 0.000001),
+            max_daily_loss=max(float(self.settings.max_daily_loss), 0.000001),
+            max_drawdown_fraction=float(self.settings.max_drawdown_fraction),
+            min_pool_liquidity=float(self.settings.min_pool_liquidity),
+            max_slippage_bps=float(self.settings.max_slippage_bps),
+            max_market_data_age_ms=self.settings.max_market_data_age_ms,
+            trading_paused=self.store.get_setting("risk_paused") is True,
+        )
+        intent = RiskEngineIntentV2(
+            notional=float(notional),
+            current_asset_exposure=float(current_asset),
+            proposed_asset_exposure=float(proposed_asset),
+            current_total_exposure=float(current_total),
+            proposed_total_exposure=float(proposed_total),
+            current_daily_loss=float(daily_loss),
+            current_drawdown_fraction=float(drawdown),
+            pool_liquidity=float(Decimal(snapshot.quote_reserve_quote)),
+            estimated_slippage_bps=float(self.settings.max_slippage_bps),
+            market_data_age_ms=int(snapshot.market_data_age_ms),
+            reduce_only=reduce_only,
+        )
+        request = RiskCheckRequestV2(request_id=secrets.token_hex(16), intent=intent, limits=limits)
+        risk_path = Path(os.getenv("RISK_ENGINE_PATH", "./target/release/risk-engine"))
+        response = await asyncio.to_thread(
+            RustRiskEngineClient(risk_path, timeout_seconds=1.5).evaluate,
+            request,
+        )
+        context = {
+            "wallet_address": quote.wallet_address,
+            "base_balance": str(base_balance),
+            "quote_balance": str(quote_balance),
+            "equity_quote": str(equity),
+            "current_asset_exposure": str(current_asset),
+            "proposed_asset_exposure": str(proposed_asset),
+            "daily_loss_quote": str(daily_loss),
+            "drawdown_fraction": str(drawdown),
+            "market_data_age_ms": int(snapshot.market_data_age_ms),
+            "pool_quote_reserve_proxy": snapshot.quote_reserve_quote,
+        }
+        return request, response, context
+
+    async def create_quote(
+        self,
+        *,
+        owner: str,
+        side: Side,
+        amount: str,
+        signal_id: str | None = None,
+        automatic: bool = False,
+    ) -> dict[str, Any]:
+        self._require_armed(automatic=automatic)
+        if not self.settings.pool_address or not self.settings.base_token_address:
+            raise LiveTradeServiceError("Pool and token settings are incomplete")
+        if not amount or Decimal(amount) <= 0:
+            raise ValueError("amount must be positive")
+        executor = await asyncio.to_thread(self._load_executor)
+        try:
+            token_in = (
+                self.settings.quote_token_address if side == "buy"
+                else self.settings.base_token_address
+            )
+            token_out = (
+                self.settings.base_token_address if side == "buy"
+                else self.settings.quote_token_address
+            )
+            quote = await asyncio.to_thread(
+                executor.quote_exact_input,
+                token_in=token_in,
+                token_out=token_out,
+                amount_in=amount,
+            )
+            encrypted_rpc = self.store.get_secret("BASE_RPC_URL")
+            if not encrypted_rpc:
+                raise LiveTradeServiceError("Base RPC secret is missing")
+            snapshot = await self._snapshot(self.vault.decrypt(encrypted_rpc))
+            if snapshot.market_data_age_ms > self.settings.max_market_data_age_ms:
+                raise LiveTradeServiceError("Base market snapshot is stale")
+            request, response, context = await self._build_authorization(
+                side=side,
+                quote=quote,
+                executor=executor,
+                snapshot=snapshot,
+            )
+            quote_id = secrets.token_urlsafe(24)
+            now = time.time_ns() // 1_000_000
+            quote_payload = {
+                "quote_id": quote_id,
+                "owner": owner,
+                "side": side,
+                "signal_id": signal_id,
+                "quote": asdict(quote),
+                "risk_request": request.model_dump(mode="json"),
+                "risk_response": response.model_dump(mode="json"),
+                "context": context,
+                "created_at_ms": now,
+                "expires_at_ms": min(now + 45_000, quote.deadline_seconds * 1000),
+                "allowance_sufficient": (
+                    await asyncio.to_thread(
+                        executor.get_allowance, quote.token_in, executor.router_address
+                    )
+                ) >= quote.amount_in_raw,
+            }
+            self.store.put_setting(self._pending_key(owner), quote_payload, now)
+            self.store.insert_event(
+                event_id=secrets.token_hex(16),
+                event_type="live_quote_created",
+                severity="warning",
+                occurred_at_ms=now,
+                payload={
+                    "quote_id": quote_id,
+                    "side": side,
+                    "signal_id": signal_id,
+                    "risk_approved": response.approved,
+                    "wallet_address": quote.wallet_address,
+                    "expires_at_ms": quote_payload["expires_at_ms"],
+                },
+            )
+            return {
+                "quote_id": quote_id,
+                "side": side,
+                "wallet_address": quote.wallet_address,
+                "amount_in": quote.amount_in,
+                "token_in": quote.token_in,
+                "expected_amount_out": quote.expected_amount_out,
+                "token_out": quote.token_out,
+                "minimum_amount_out": quote.minimum_amount_out,
+                "slippage_bps": quote.slippage_bps,
+                "fee_tier": quote.fee_tier,
+                "block_number": quote.block_number,
+                "expires_at_ms": quote_payload["expires_at_ms"],
+                "risk_approved": response.approved,
+                "risk_reason": (
+                    response.reject_reason.value if response.reject_reason else None
+                ),
+                "allowance_sufficient": quote_payload["allowance_sufficient"],
+                "context": context,
+            }
+        finally:
+            await asyncio.to_thread(executor.close)
+
+    def _load_pending(self, owner: str, quote_id: str) -> dict[str, Any]:
+        payload = self.store.get_setting(self._pending_key(owner))
+        now = time.time_ns() // 1_000_000
+        if not isinstance(payload, dict) or payload.get("quote_id") != quote_id:
+            raise LiveTradeServiceError("Live quote does not exist for this operator")
+        if int(payload.get("expires_at_ms", 0)) <= now:
+            raise LiveTradeServiceError("Live quote expired; request a fresh quote")
+        if payload.get("risk_response", {}).get("approved") is not True:
+            raise LiveTradeServiceError("Rust risk engine did not approve this trade")
+        return payload
+
+    @staticmethod
+    def _quote_from_payload(payload: dict[str, Any]) -> SwapQuote:
+        return SwapQuote(**payload["quote"])
+
+    async def approve_exact(
+        self, *, owner: str, quote_id: str
+    ) -> dict[str, Any]:
+        self._require_armed()
+        pending = self._load_pending(owner, quote_id)
+        executor = await asyncio.to_thread(self._load_executor)
+        try:
+            quote = self._quote_from_payload(pending)
+            result = await asyncio.to_thread(executor.approve_exact, quote)
+            now = time.time_ns() // 1_000_000
+            tx_hash = result.transaction_hash if result else None
+            self.store.insert_event(
+                event_id=secrets.token_hex(16),
+                event_type="live_allowance_approved" if result else "live_allowance_already_sufficient",
+                severity="critical" if result else "warning",
+                occurred_at_ms=now,
+                payload={
+                    "quote_id": quote_id,
+                    "token": quote.token_in,
+                    "spender": executor.router_address,
+                    "approved_raw_amount": quote.amount_in_raw,
+                    "transaction_hash": tx_hash,
+                },
+            )
+            pending["allowance_sufficient"] = True
+            pending["approval_transaction_hash"] = tx_hash
+            self.store.put_setting(self._pending_key(owner), pending, now)
+            return {
+                "approved": True,
+                "transaction_hash": tx_hash,
+                "already_sufficient": result is None,
+                "exact_amount": quote.amount_in,
+            }
+        finally:
+            await asyncio.to_thread(executor.close)
+
+    async def execute_quote(
+        self,
+        *,
+        owner: str,
+        quote_id: str,
+        confirmation: str,
+        signal_id: str | None = None,
+        automatic: bool = False,
+    ) -> dict[str, Any]:
+        self._require_armed(automatic=automatic)
+        if not automatic and confirmation != "EXECUTE REAL SWAP":
+            raise LiveTradeServiceError("Exact live transaction confirmation is required")
+        pending = self._load_pending(owner, quote_id)
+        quote = self._quote_from_payload(pending)
+        previous = self.store.latest_events(500)
+        for event in previous:
+            payload = event["payload"]
+            if payload.get("quote_id") == quote_id and event["event_type"] == "live_transaction_submitted":
+                raise LiveTradeServiceError(
+                    "A transaction was already broadcast for this quote; inspect its hash before retrying"
+                )
+
+        executor = await asyncio.to_thread(self._load_executor)
+        try:
+            fresh = await asyncio.to_thread(
+                executor.quote_exact_input,
+                token_in=quote.token_in,
+                token_out=quote.token_out,
+                amount_in=quote.amount_in,
+            )
+            if fresh.amount_out_raw < quote.minimum_amount_out_raw:
+                raise LiveTradeServiceError("Current quote moved beyond the approved minimum output")
+            fresh = replace(
+                fresh,
+                minimum_amount_out_raw=quote.minimum_amount_out_raw,
+                minimum_amount_out=quote.minimum_amount_out,
+            )
+            encrypted_rpc = self.store.get_secret("BASE_RPC_URL")
+            if not encrypted_rpc:
+                raise LiveTradeServiceError("Base RPC secret is missing")
+            snapshot = await self._snapshot(self.vault.decrypt(encrypted_rpc))
+            if snapshot.market_data_age_ms > self.settings.max_market_data_age_ms:
+                raise LiveTradeServiceError("Base market snapshot is stale")
+            request, response, _context = await self._build_authorization(
+                side=pending["side"],
+                quote=fresh,
+                executor=executor,
+                snapshot=snapshot,
+            )
+            if not response.approved:
+                raise LiveTradeServiceError(
+                    "Rust risk gate rejected the fresh transaction: "
+                    + (response.reject_reason.value if response.reject_reason else "unknown")
+                )
+            if await asyncio.to_thread(
+                executor.get_allowance, fresh.token_in, executor.router_address
+            ) < fresh.amount_in_raw:
+                raise LiveTradeServiceError("Exact token approval is still required")
+
+            now = time.time_ns() // 1_000_000
+            intent_id = secrets.token_hex(16)
+            self.store.insert_event(
+                event_id=intent_id,
+                event_type="live_transaction_intent",
+                severity="critical",
+                occurred_at_ms=now,
+                payload={
+                    "quote_id": quote_id,
+                    "signal_id": signal_id or pending.get("signal_id"),
+                    "side": pending["side"],
+                    "wallet_address": fresh.wallet_address,
+                    "risk_request_id": request.request_id,
+                    "notional": request.intent.notional,
+                },
+            )
+
+            def on_broadcast(tx_hash: str) -> None:
+                self.store.insert_event(
+                    event_id=secrets.token_hex(16),
+                    event_type="live_transaction_submitted",
+                    severity="critical",
+                    occurred_at_ms=time.time_ns() // 1_000_000,
+                    payload={
+                        "quote_id": quote_id,
+                        "signal_id": signal_id or pending.get("signal_id"),
+                        "transaction_hash": tx_hash,
+                        "wallet_address": fresh.wallet_address,
+                        "risk_request_id": request.request_id,
+                    },
+                )
+
+            result: TransactionResult = await asyncio.to_thread(
+                executor.execute_swap, fresh, on_broadcast
+            )
+            confirmed_at = time.time_ns() // 1_000_000
+            self.store.insert_event(
+                event_id=secrets.token_hex(16),
+                event_type="live_transaction_confirmed",
+                severity="critical",
+                occurred_at_ms=confirmed_at,
+                payload={
+                    "quote_id": quote_id,
+                    "signal_id": signal_id or pending.get("signal_id"),
+                    "transaction_hash": result.transaction_hash,
+                    "block_number": result.block_number,
+                    "gas_used": result.gas_used,
+                    "effective_gas_price_wei": result.effective_gas_price_wei,
+                    "status": result.status,
+                },
+            )
+            self.store.put_setting(self._pending_key(owner), None, confirmed_at)
+            return {
+                "confirmed": True,
+                "transaction_hash": result.transaction_hash,
+                "block_number": result.block_number,
+                "gas_used": result.gas_used,
+                "effective_gas_price_wei": result.effective_gas_price_wei,
+            }
+        finally:
+            await asyncio.to_thread(executor.close)
+
+    async def execute_automatic(
+        self, *, signal_id: str, side: Side
+    ) -> dict[str, Any]:
+        """One risk-checked worker order; durable broadcast event prevents retries."""
+        self._require_armed(automatic=True)
+        for event in self.store.latest_events(500):
+            payload = event["payload"]
+            if (
+                payload.get("signal_id") == signal_id
+                and event["event_type"] == "live_transaction_submitted"
+            ):
+                return {"status": "already_submitted", "retryable": False}
+        executor = await asyncio.to_thread(self._load_executor)
+        try:
+            encrypted_rpc = self.store.get_secret("BASE_RPC_URL")
+            if not encrypted_rpc:
+                raise LiveTradeServiceError("Base RPC secret is missing")
+            snapshot = await self._snapshot(self.vault.decrypt(encrypted_rpc))
+            base_balance, quote_balance = await asyncio.gather(
+                asyncio.to_thread(executor.token_balance, self.settings.base_token_address),
+                asyncio.to_thread(executor.token_balance, self.settings.quote_token_address),
+            )
+            price = Decimal(snapshot.price_quote_per_base)
+            equity = Decimal(quote_balance) + Decimal(base_balance) * price
+            if side == "buy":
+                amount = min(
+                    self.settings.max_order_notional,
+                    equity * self.settings.max_order_fraction,
+                    Decimal(quote_balance),
+                )
+            else:
+                amount = min(
+                    Decimal(base_balance),
+                    self.settings.max_order_notional / price,
+                    equity * self.settings.max_order_fraction / price,
+                )
+            if amount <= 0:
+                return {"status": "no_capacity", "retryable": False}
+        finally:
+            await asyncio.to_thread(executor.close)
+
+        created = await self.create_quote(
+            owner="worker",
+            side=side,
+            amount=format(amount, "f"),
+            signal_id=signal_id,
+            automatic=True,
+        )
+        if not created["risk_approved"]:
+            return {"status": "risk_rejected", "retryable": False}
+        if not created["allowance_sufficient"]:
+            return {"status": "allowance_required", "retryable": True}
+        result = await self.execute_quote(
+            owner="worker",
+            quote_id=created["quote_id"],
+            confirmation="",
+            signal_id=signal_id,
+            automatic=True,
+        )
+        return {"status": "confirmed", "retryable": False, **result}
