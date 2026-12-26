@@ -56,3 +56,10 @@ Never run real-money tests as part of CI. Use forked-chain/contract mocks for ex
 
 
 - Live transaction settlement now requires the Base `finalized` block tag and a matching canonical block hash. A receipt with many L2 descendants but a block above the finalized head remains unresolved and retains the exclusive wallet lock. RPC providers without finality-tag support fail closed; there is no block-count fallback.
+
+
+## Strategy execution boundary
+
+- Baseline Momentum remains the only strategy accepted by Live.
+- The Range Mean-Reversion research prototype is selectable only in Paper settings and Backtest/Walk-forward. RuntimeSettings validation and LiveTradeService both reject an experimental strategy in Live mode.
+- Strategy selection does not authorize an order. Paper proposals still pass through the Rust Risk Engine; strategy code has no signer or broadcast capability.

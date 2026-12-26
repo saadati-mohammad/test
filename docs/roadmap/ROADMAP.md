@@ -116,3 +116,7 @@ Phase 13 remains open until the Render Blueprint is approved, deployed and live 
 - Phase 13 now has Vercel project files, a same-origin API proxy, separate Render API/Worker services and a shared Postgres/encryption-key topology. The Render Worker plan is billable; no resources have been provisioned. Phase 13 remains open until owner plan approval, staging deployment, health/freshness checks and restart/recovery evidence pass.
 - Phase 14 now has code-level Paper ledger export/restore and Live transaction reconciliation tests. Full database-native backup, encryption-key recovery, dependency/security scans, alert delivery, incident exercises and hosted restore drills are still open.
 - Phases 15, 18 and 19 remain NOT STARTED/BLOCKED/NOT READY respectively. No implementation branch may mark them complete without the specified runtime, owner and independent-review evidence.
+
+
+### Phase 16 implementation note — 2026-12-26
+A small research foundation is now present in the review branch: a versioned strategy registry, a deterministic heuristic regime classifier and a fixed-parameter Range Mean-Reversion prototype that can be compared in Paper/backtests. It is not an ML implementation and does not complete Phase 16. The remaining exits still require independent OOS tests, strategy-specific Paper evaluation, experiment tracking, drift monitoring and a controlled allocation policy. The research strategy is explicitly blocked from Live.

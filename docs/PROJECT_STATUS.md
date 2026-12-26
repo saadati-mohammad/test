@@ -28,7 +28,7 @@ Passing CI verifies code and packaging; it does not yet verify a hosted deployme
 | Versioned contracts | IMPLEMENTED | Shared V1/V2 models and fixtures. |
 | Base market data | IMPLEMENTED | Read-only Base V3 block snapshots and GeckoTerminal historical OHLCV adapters. |
 | Data quality and persistence | IMPLEMENTED | Raw payload hashes, candle validation, closed-candle reads and PostgreSQL runtime store. |
-| Feature pipeline and baseline strategy | IMPLEMENTED | Deterministic OHLCV features and explainable long/flat Momentum. |
+| Feature pipeline and strategy registry | IMPLEMENTED — BASELINE + RESEARCH PROTOTYPE | Closed-candle indicators include simple-window RSI and close z-score; deterministic regime labels; Baseline Momentum default and fixed Range Mean-Reversion research strategy. The latter is Paper/backtest-only and blocked from Live. |
 | Rust Risk Engine | DONE | Independent CLI, V2 policy and fail-closed Python process client; format, Clippy, tests and release build pass. |
 | Historical backtesting | PARTIAL | Manual OHLCV backfill and fixed-parameter expanding-window OOS Walk-forward are implemented in the review branch. Per-candle historical pool depth and an independently frozen final holdout remain absent. |
 | Paper portfolio and ledger | IMPLEMENTED | Append-only hash-chained ledger with Risk V2 references and tested accounting invariants. |
@@ -85,3 +85,6 @@ Do not approve paid upgrades, attach a payment method, add a paid API/RPC, fund 
 - Main remains Paper-first and has not been modified by this implementation. Live remains disabled, the owner has not supplied gas budgets, no wallet was funded and no transaction was broadcast.
 
 - Live receipt reconciliation now requires Base `finalized` head rather than a fixed block count, due to fast 200 ms L2 blocks after the Denim upgrade. RPC lacking finality-tag support and block-hash mismatches remain fail-closed.
+
+- Phase 16 research foundation has a versioned strategy registry, a deterministic market-regime classifier and a fixed-parameter Range Mean-Reversion prototype. This is not an ML system, not an optimized strategy and not evidence of profitability. Full Phase 16 remains deferred behind out-of-sample and hosted Paper gates.
+- Base active quote liquidity is a V3 virtual-reserve estimate capped by quote-token balance, not an executable-depth guarantee. Historical backtesting still lacks a per-candle V3 liquidity/depth feed.

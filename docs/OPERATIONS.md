@@ -97,3 +97,8 @@ Those controls do not establish production readiness. Do not enable the server f
 ### Base transaction finality
 
 A Live receipt is not treated as settled on first inclusion or after a fixed L2 block count. The reconciler reads Base `safe` and `finalized` heads and checks the receipt block hash against the canonical block. It releases the wallet lock only after the receipt block is at or below the Base `finalized` head. A provider without finality tags, a hash mismatch or an unfinalized receipt keeps the lock in place and requires review. This can take materially longer than the initial L2 receipt; do not lower this policy to improve UI latency.
+
+
+### Strategy selection and Live restriction
+
+Baseline Momentum is the default Paper strategy. Range Mean-Reversion is an experimental, fixed-parameter research strategy that can be selected in Paper settings or in Backtest/Walk-forward. The editable Momentum thresholds do not apply to the Range Mean-Reversion prototype. The Live mode path accepts only Baseline Momentum and performs an independent strategy check inside the Live service; do not bypass either check by editing database settings directly.

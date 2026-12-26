@@ -73,3 +73,11 @@
 - Added a cumulative Live drawdown peak that survives UTC day rollover while daily-loss baseline resets; stale monitor heartbeat remains a Live transaction block.
 - Deployment remains pending: no Vercel project, Render workspace sync, Worker service or paid resource has been created. The Render Worker plan is billable and requires explicit owner approval.
 - Branch CI remains in progress; changes are not merged. No wallet key, funding or real transaction was used.
+
+
+## 2026-12-26 — Research strategy registry and UI selection
+- Added deterministic simple-window RSI, slow-window close z-score and a rule-based market-regime classifier to closed-candle features.
+- Added the versioned strategy registry: Baseline Momentum remains the default; Range Mean-Reversion is a fixed-parameter, long/flat research prototype.
+- Paper Worker and Backtest/Walk-forward dispatch through the explicit strategy ID. Dashboard exposes Paper strategy selection and a separate Backtest/Walk-forward selector; reports show strategy version and parameter hash.
+- RuntimeSettings and LiveTradeService independently reject non-baseline strategy IDs in Live. No research strategy can bypass Rust Risk Engine.
+- This is a research prototype only. No parameter optimization, ML model, final holdout or 30-day Paper evaluation is claimed. Phase 16 remains open.
