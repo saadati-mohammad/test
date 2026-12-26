@@ -58,15 +58,40 @@ jobs:
         with:
           category: "/language:${{ matrix.language }}"
 
-  dependency-review:
-    name: Review dependency changes
-    if: github.event_name == 'pull_request'
+  dependency-audit:
+    name: Audit Python, Node and Rust dependencies
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: read
     steps:
-      - name: Review dependency manifests and lockfiles
-        uses: actions/dependency-review-action@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
-          fail-on-severity: moderate
+          python-version: "3.11"
+
+      - name: Audit installed Python dependency graph
+        run: |
+          python -m pip install --upgrade pip pip-audit
+          python -m pip install -e ".[dev]"
+          pip-audit --strict
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Audit npm lockfile
+        run: npm audit --audit-level=moderate
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Resolve Rust workspace and audit advisories
+        run: |
+          cargo generate-lockfile
+          cargo install cargo-audit --locked
+          cargo audit
