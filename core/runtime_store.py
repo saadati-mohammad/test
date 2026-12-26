@@ -707,5 +707,120 @@ class RuntimeStore:
             ).fetchone()
             return int(row["count"])
 
+    def restore_paper_account(
+        self,
+        *,
+        account: dict[str, Any],
+        events: list[dict[str, Any]],
+    ) -> None:
+        """Restore one verified paper account and its full event chain atomically."""
+        required_account = {
+            "account_id", "quote_currency", "initial_cash_quote", "config_hash", "created_at_ms"
+        }
+        if set(account) != required_account or not events:
+            raise ValueError("paper restore account metadata or event list is invalid")
+        account_id = account["account_id"]
+        currency = account["quote_currency"]
+        initial_cash = account["initial_cash_quote"]
+        config_hash = account["config_hash"]
+        created_at_ms = account["created_at_ms"]
+        if (
+            not isinstance(account_id, str)
+            or not account_id
+            or not isinstance(currency, str)
+            or not currency
+            or not isinstance(initial_cash, str)
+            or not isinstance(config_hash, str)
+            or len(config_hash) != 64
+            or any(char not in "0123456789abcdef" for char in config_hash.lower())
+            or type(created_at_ms) is not int
+            or created_at_ms <= 0
+        ):
+            raise ValueError("paper restore account metadata is invalid")
+
+        previous_hash = "0" * 64
+        prior_timestamp = 0
+        for expected_sequence, event in enumerate(events, start=1):
+            required_event = {
+                "account_id", "sequence", "occurred_at_ms", "event_type",
+                "payload_json", "previous_hash", "event_hash",
+            }
+            if set(event) != required_event:
+                raise ValueError("paper restore event has unexpected fields")
+            if (
+                event["account_id"] != account_id
+                or type(event["sequence"]) is not int
+                or event["sequence"] != expected_sequence
+                or type(event["occurred_at_ms"]) is not int
+                or event["occurred_at_ms"] < prior_timestamp
+                or not isinstance(event["event_type"], str)
+                or not isinstance(event["payload_json"], str)
+                or event["previous_hash"] != previous_hash
+            ):
+                raise ValueError("paper restore event sequence or metadata is invalid")
+            try:
+                payload = json.loads(event["payload_json"])
+            except (TypeError, ValueError) as exc:
+                raise ValueError("paper restore event payload is invalid JSON") from exc
+            if not isinstance(payload, dict):
+                raise ValueError("paper restore event payload must be a JSON object")
+            digest = hashlib.sha256(
+                (
+                    f"{account_id}|{expected_sequence}|{event['occurred_at_ms']}|"
+                    f"{event['event_type']}|{event['payload_json']}|{previous_hash}"
+                ).encode("utf-8")
+            ).hexdigest()
+            if event["event_hash"] != digest:
+                raise ValueError("paper restore event hash chain is invalid")
+            if expected_sequence == 1:
+                if (
+                    event["event_type"] != "account_opened"
+                    or event["occurred_at_ms"] != created_at_ms
+                    or payload != {
+                        "quote_currency": currency.upper(),
+                        "initial_cash_quote": initial_cash,
+                        "config_hash": config_hash.lower(),
+                    }
+                ):
+                    raise ValueError("paper restore genesis does not match account metadata")
+            previous_hash = digest
+            prior_timestamp = event["occurred_at_ms"]
+
+        with self._connection() as conn:
+            existing = conn.execute(
+                self._sql("SELECT 1 FROM paper_accounts WHERE account_id = %s"),
+                (account_id,),
+            ).fetchone()
+            if existing is not None:
+                raise RuntimeStoreError("paper account already exists; restore was not applied")
+            orphaned = conn.execute(
+                self._sql("SELECT 1 FROM paper_events WHERE account_id = %s LIMIT 1"),
+                (account_id,),
+            ).fetchone()
+            if orphaned is not None:
+                raise RuntimeStoreError("orphaned paper events exist; restore was not applied")
+            conn.execute(
+                self._sql(
+                    "INSERT INTO paper_accounts "
+                    "(account_id, quote_currency, initial_cash_quote, config_hash, created_at_ms) "
+                    "VALUES (%s, %s, %s, %s, %s)"
+                ),
+                (account_id, currency.upper(), initial_cash, config_hash.lower(), created_at_ms),
+            )
+            for event in events:
+                conn.execute(
+                    self._sql(
+                        "INSERT INTO paper_events "
+                        "(account_id, sequence, occurred_at_ms, event_type, payload_json, "
+                        "previous_hash, event_hash) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, %s)"
+                    ),
+                    (
+                        event["account_id"], event["sequence"], event["occurred_at_ms"],
+                        event["event_type"], event["payload_json"], event["previous_hash"],
+                        event["event_hash"],
+                    ),
+                )
+
     def close(self) -> None:
         return None
