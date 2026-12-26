@@ -36,3 +36,7 @@ Never run real-money tests as part of CI. Use forked-chain/contract mocks for ex
 
 
 - Arming performs a read-only Base RPC preflight and refuses to arm unless the RPC is connected to chain ID 8453 and the configured Router and Quoter addresses contain contract code. The exact deployed bytecode, owner/admin roles, proxy implementation and verified source must still be reviewed independently.
+
+
+- Live arming additionally verifies that the configured Base V3 Factory resolves the exact configured token pair and fee tier to the configured Pool, the Pool's token0/token1/fee match, and both Router and Quoter report the same Factory.
+- Live now has two separate owner-set gas ceilings: a maximum fee per gas in Gwei and a maximum total worst-case transaction cost in ETH (estimated gas limit multiplied by max fee). Both default to zero and block Live arming until configured.

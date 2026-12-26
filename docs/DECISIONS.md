@@ -54,3 +54,12 @@ Keep the minimal V1 contract available for compatibility, but use V2 for full MV
 - Every signer wallet is serialized through a persistent wallet lock. Each approval/swap/signal has a persistent idempotency claim. A signed transaction hash is computed locally and persisted before RPC broadcast. A persistence failure aborts before sending.
 - An ambiguous or unseen transaction hash stays locked. Reconciliation is a read-only Base RPC operation. A receipt must have at least 12 Base blocks of depth before the operation becomes terminal and the wallet lock is released. An RPC that has not seen a hash is not proof that broadcast failed and never authorizes an automatic retry.
 - Only a claim that is proven to have failed before signing can be released for retry. The optional Live pilot still requires separate owner approval, an independent security review, verified contract addresses/token behavior, and monitored operational readiness. This ADR does not authorize funding a wallet or sending real transactions.
+
+
+## ADR-009: Verified Base V3 market identity and bounded transaction cost
+**Status:** Implemented in review branch; deployment/activation remain blocked.
+
+- Live requires a configured Base Uniswap V3 Factory, Pool, base token, quote token, fee tier, Router and Quoter.
+- Before signing capability is exposed, the Factory's `getPool(tokenA, tokenB, fee)` result must match the configured Pool; Pool token0/token1/fee must match; Router and Quoter must report the same Factory. All addresses must contain contract code on Base.
+- The owner must configure both a maximum fee per gas in Gwei and a maximum total transaction gas cost. The total ceiling is applied to `gas_limit × max_fee_per_gas` before signing. Both defaults are zero; Live remains locked until both are explicitly set.
+- These checks establish on-chain address consistency, not independent source-code verification, security of immutable bytecode, token safety or a funded integration-test result.

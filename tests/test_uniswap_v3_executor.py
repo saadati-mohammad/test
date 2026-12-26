@@ -116,6 +116,8 @@ def _fake_executor(events: list[str]):
     executor.web3 = _FakeWeb3(events)
     executor.account = _FakeAccount()
     executor.min_native_balance_wei = 0
+    executor.max_total_gas_cost_wei = 10**18
+
     def fake_transaction_fees() -> dict[str, int]:
         return {"gasPrice": 1}
 
@@ -179,3 +181,15 @@ def test_transaction_fee_policy_never_exceeds_owner_cap() -> None:
     executor.web3.eth.get_block = lambda name: {"baseFeePerGas": None}
     with pytest.raises(LiveExecutionError, match="exceeds"):
         executor._transaction_fees()
+
+
+def test_transaction_rejects_total_cost_over_owner_cap() -> None:
+    events: list[str] = []
+    executor = _fake_executor(events)
+    executor.max_total_gas_cost_wei = 1
+
+    with pytest.raises(LiveExecutionError, match="total gas cost"):
+        executor._send_transaction(_FakeFunction())
+
+    assert executor.web3.eth.broadcast_count == 0
+    assert events == []

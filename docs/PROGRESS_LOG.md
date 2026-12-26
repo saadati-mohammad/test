@@ -57,3 +57,11 @@
 - Added active V3 liquidity estimate and Quoter-versus-spot slippage measurement to the risk input, with a five-second Live spot-snapshot age ceiling and a two-block quote/snapshot bound.
 - Backtest maximum drawdown now includes a conservative high-before-low intrabar path. CI Ruff steps are non-mutating. Regression tests cover the principal new safety states.
 - All changes are isolated on `hardening/live-safety-and-backtest-drawdown`; not yet CI-verified or merged. No deployment, wallet funding, key entry or real transaction occurred. Profitability and the 30-day/100-fill Paper evaluation remain separate owner-side gates.
+
+
+## 2026-12-26 — V3 topology validation, gas budget and research tooling
+- Added owner-supplied Base V3 Factory configuration. Before exposing the signer, the configured Factory must resolve the exact Pool for the selected token pair/Fee Tier; Pool token0/token1/fee, Router.factory and Quoter.factory must all agree.
+- Added an absolute per-transaction worst-case gas spend ceiling in ETH in addition to the max-fee-per-gas ceiling. Both default to zero and prevent Live arming until explicitly configured.
+- Added paginated manual GeckoTerminal history backfill (oldest-first cursor, duplicate-page detection, raw batch persistence) with API and dashboard controls.
+- Added expanding-window Walk-forward evaluation controls to the dashboard. Parameters remain fixed; training candles only warm indicators and test folds start with fresh simulated capital.
+- CI, source lint and type checking are still being iterated; no service deployment, wallet funding, key entry or real transaction occurred.

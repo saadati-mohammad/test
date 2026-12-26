@@ -124,6 +124,7 @@
       <label>Quote Token<select name="quote_token_address"><option value="0x833589fcd6edb6e08f4c7c32d4f71b54bdA02913">Base USDC</option></select></label>
       <label>Uniswap Fee Tier<select name="uniswap_fee_tier"><option value="100">0.01%</option><option value="500">0.05%</option><option value="3000">0.30%</option><option value="10000">1.00%</option></select></label>
       <label>Router Address<input name="router_address" placeholder="0x…" dir="ltr"></label><label>Quoter Address<input name="quoter_address" placeholder="0x…" dir="ltr"></label>
+      <label>Uniswap V3 Factory Address<input name="factory_address" placeholder="0x…" dir="ltr"></label>
      </div></article>
      <article class="panel-card settings-section"><div class="panel-heading"><div><p class="eyebrow">RISK POLICY</p><h3>سیاست مدیریت ریسک</h3></div><b class="section-number">02</b></div><div class="field-grid">
       <label>حداکثر ارزش هر سفارش (USDC)<input name="max_order_notional" type="number" step="0.01" min="0.01"></label>
@@ -134,6 +135,7 @@
       <label>حداقل نقدشوندگی Pool<input name="min_pool_liquidity" type="number" step="1" min="0"></label>
       <label>حداکثر Slippage (bps)<input name="max_slippage_bps" type="number" step="1" min="0"></label>
       <label>سقف Gas زنده (Gwei؛ صفر = Live قفل)<input name="live_max_fee_per_gas_gwei" type="number" step="0.001" min="0" max="100"></label>
+      <label>سقف کل هزینه هر تراکنش زنده (ETH؛ صفر = Live قفل)<input name="live_max_gas_cost_eth" type="number" step="0.0001" min="0" max="1"></label>
       <label>حداکثر سن Snapshot بلاک (ms)<input name="max_market_data_age_ms" type="number" step="1000" min="1000"></label>
       <label>حداکثر سن کندل کامل (ms)<input name="max_latest_candle_age_ms" type="number" step="1000" min="60000"></label>
      </div></article>

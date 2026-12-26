@@ -69,3 +69,8 @@ Do not approve paid upgrades, attach a payment method, add a paid API/RPC, fund 
 
 - Live additionally requires an owner-defined maximum gas fee in Gwei (zero by default). Arming performs read-only Base chain-ID and Router/Quoter bytecode checks. The code review branch remains unmerged and the Live feature flag remains disabled.
 - Backtest no longer invents per-candle liquidity equal to the configured minimum. With no historical pool-depth feed, orders fail closed unless the operator supplies a clearly disclosed constant-liquidity what-if scenario. Metrics now include annualized volatility, Sortino, Calmar, turnover and market exposure; Buy & Hold includes modeled costs on entry and exit.
+
+
+- The isolated Live branch now requires owner-configured Factory/Pool/Router/Quoter identity checks and two spending ceilings (per-gas Gwei and total ETH per transaction). Both caps default to zero; the server Live flag is unchanged and no Live mode is armed.
+- Manual historical OHLCV backfill is exposed through API and dashboard; it pages with a strictly decreasing timestamp cursor and persists individual raw-source batches.
+- Walk-forward expanding-window OOS evaluation is exposed through API and dashboard with fixed baseline parameters. It is not a profitability claim and does not replace the required Paper observation window.
