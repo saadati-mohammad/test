@@ -493,6 +493,7 @@ def test_base_rpc_reconciliation_requires_finalized_head_and_canonical_hash(
         finalized_number = 99
         canonical_hash = receipt_hash
         block_number = 500
+        chain_id = 8453
 
         def get_transaction_receipt(self, tx_hash):
             return {
@@ -543,17 +544,14 @@ def test_base_rpc_reconciliation_requires_finalized_head_and_canonical_hash(
     assert pending["finalized_block_number"] == 99
 
     # Finality, not a large unsafe/safe L2 descendant count, releases the receipt.
-    FakeWeb3  # keep the class visible for the assertions below
-    finalized_web3 = FakeWeb3(None)
-    finalized_web3.eth.finalized_number = 100
-    monkeypatch.setattr(live_module, "Web3", lambda provider: finalized_web3)
+    FakeEth.finalized_number = 100
     finalized = LiveTradeService._read_transaction_status(
         "https://base-rpc.example.invalid", "0x" + "aa" * 32
     )
     assert finalized["status"] == "confirmed"
     assert finalized["finality_policy"] == "base_finalized_block_tag"
 
-    finalized_web3.eth.canonical_hash = bytes.fromhex("22" * 32)
+    FakeEth.canonical_hash = bytes.fromhex("22" * 32)
     reorged = LiveTradeService._read_transaction_status(
         "https://base-rpc.example.invalid", "0x" + "aa" * 32
     )
