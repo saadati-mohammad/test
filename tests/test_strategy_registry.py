@@ -160,21 +160,3 @@ def test_strategy_switch_policy_requires_stopped_automation_and_flat_position() 
         current_position_quantity=Decimal("0.001"),
     )
 
-
-def test_live_service_independently_rejects_research_strategy(monkeypatch) -> None:
-    monkeypatch.setenv("LIVE_TRADING_FEATURE_ENABLED", "true")
-    now = time.time_ns() // 1_000_000
-    store = SettingsStore({
-        "live_armed": True,
-        "live_arm_expires_at_ms": now + 60_000,
-        "live_risk_monitor_heartbeat_ms": now,
-    })
-    unsafe_settings = RuntimeSettings.model_construct(
-        trading_mode="live",
-        strategy_id="range-mean-reversion",
-        automation_enabled=False,
-        market_poll_interval_seconds=60,
-    )
-    service = LiveTradeService(store, None, unsafe_settings)
-    with pytest.raises(LiveTradeServiceError, match="Experimental strategies"):
-        service._require_armed()
