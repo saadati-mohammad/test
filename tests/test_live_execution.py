@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import time
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 
@@ -478,3 +479,82 @@ def test_rpc_without_finalized_tag_never_releases_live_wallet_lock(tmp_path, mon
         created_at_ms=now + 20,
     ) is False
     store.close()
+
+
+
+def test_base_rpc_reconciliation_requires_finalized_head_and_canonical_hash(
+    monkeypatch,
+) -> None:
+    import core.execution.live_service as live_module
+
+    receipt_hash = bytes.fromhex("11" * 32)
+
+    class FakeEth:
+        finalized_number = 99
+        canonical_hash = receipt_hash
+        block_number = 500
+
+        def get_transaction_receipt(self, tx_hash):
+            return {
+                "blockNumber": 100,
+                "blockHash": receipt_hash,
+                "status": 1,
+                "gasUsed": 21_000,
+                "effectiveGasPrice": 2,
+                "l1Fee": 3,
+            }
+
+        def get_block(self, block_identifier):
+            if block_identifier == "safe":
+                return {"number": 400}
+            if block_identifier == "finalized":
+                return {"number": self.finalized_number}
+            return {"hash": self.canonical_hash}
+
+        def contract(self, address, abi):
+            return SimpleNamespace(
+                functions=SimpleNamespace(
+                    getOperatorFee=lambda gas_used: SimpleNamespace(
+                        call=lambda block_identifier: 4
+                    )
+                )
+            )
+
+    class FakeWeb3:
+        def __init__(self, provider):
+            self.eth = FakeEth()
+
+        def is_connected(self):
+            return True
+
+        @staticmethod
+        def to_checksum_address(address):
+            return address
+
+    monkeypatch.setattr(live_module, "Web3", FakeWeb3)
+    monkeypatch.setattr(
+        live_module, "HTTPProvider", lambda *args, **kwargs: object()
+    )
+
+    pending = LiveTradeService._read_transaction_status(
+        "https://base-rpc.example.invalid", "0x" + "aa" * 32
+    )
+    assert pending["status"] == "included_pending_finality"
+    assert pending["finalized_block_number"] == 99
+
+    # Finality, not a large unsafe/safe L2 descendant count, releases the receipt.
+    FakeWeb3  # keep the class visible for the assertions below
+    finalized_web3 = FakeWeb3(None)
+    finalized_web3.eth.finalized_number = 100
+    monkeypatch.setattr(live_module, "Web3", lambda provider: finalized_web3)
+    finalized = LiveTradeService._read_transaction_status(
+        "https://base-rpc.example.invalid", "0x" + "aa" * 32
+    )
+    assert finalized["status"] == "confirmed"
+    assert finalized["finality_policy"] == "base_finalized_block_tag"
+
+    finalized_web3.eth.canonical_hash = bytes.fromhex("22" * 32)
+    reorged = LiveTradeService._read_transaction_status(
+        "https://base-rpc.example.invalid", "0x" + "aa" * 32
+    )
+    assert reorged["status"] == "reorg_detected_unresolved"
