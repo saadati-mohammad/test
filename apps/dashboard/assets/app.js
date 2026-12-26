@@ -179,7 +179,8 @@ async function refreshLivePending(){
       const names={
        confirmed:"تراکنش پس از ۱۲ تأیید نهایی شد.",
        reverted:"تراکنش با وضعیت Revert نهایی شد.",
-       included_pending_confirmations:"تراکنش داخل بلاک است؛ هنوز ۱۲ تأیید کامل نشده.",
+       included_pending_finality:"تراکنش داخل بلاک است؛ هنوز به finalized head شبکه Base نرسیده.",
+       reorg_detected_unresolved:"Hash با بلاک canonical تطبیق ندارد؛ قفل کیف‌پول حفظ شد.",
        pending:"تراکنش هنوز Pending است.",
        not_seen_unresolved:"این RPC هنوز تراکنش را ندیده؛ قفل عمداً حفظ شد.",
        awaiting_signer:"عملیات هنوز به مرحله امضا نرسیده.",

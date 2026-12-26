@@ -53,3 +53,6 @@ Never run real-money tests as part of CI. Use forked-chain/contract mocks for ex
 - The dashboard is intended to be static on Vercel. Browser API calls go to the Vercel same-origin /api/* function, which permits only GET/POST/PUT/DELETE, validates a fixed HTTPS API_ORIGIN, caps the body at 1 MiB and forwards only the minimal content/cookie/CSRF headers.
 - The proxy never accepts a user-controlled upstream host. It disables caching and does not log Cookie, body, API_ORIGIN or upstream error contents.
 - Render API and Worker must share the same database and encryption key. A split key would make the Worker's stored RPC credential undecryptable. The Worker runs independently and does not use the container filesystem for persistence.
+
+
+- Live transaction settlement now requires the Base `finalized` block tag and a matching canonical block hash. A receipt with many L2 descendants but a block above the finalized head remains unresolved and retains the exclusive wallet lock. RPC providers without finality-tag support fail closed; there is no block-count fallback.

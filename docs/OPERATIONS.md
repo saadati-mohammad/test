@@ -92,3 +92,8 @@ This is a Paper-ledger export/restore drill, not a full PostgreSQL backup strate
 The code includes an explicit 15-minute owner arm lease, an independent server kill switch, separate automation control, configured gas caps (zero by default), same-wallet transaction lock, persist-before-broadcast transaction hash and read-only Base transaction reconciliation.
 
 Those controls do not establish production readiness. Do not enable the server flag, configure nonzero gas caps or use a funded wallet until the optional Live pilot has passed independent token/contract/security review, a Base finality policy review, hosted restart/reconciliation exercises and separate owner approval.
+
+
+### Base transaction finality
+
+A Live receipt is not treated as settled on first inclusion or after a fixed L2 block count. The reconciler reads Base `safe` and `finalized` heads and checks the receipt block hash against the canonical block. It releases the wallet lock only after the receipt block is at or below the Base `finalized` head. A provider without finality tags, a hash mismatch or an unfinalized receipt keeps the lock in place and requires review. This can take materially longer than the initial L2 receipt; do not lower this policy to improve UI latency.

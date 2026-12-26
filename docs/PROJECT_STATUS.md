@@ -83,3 +83,5 @@ Do not approve paid upgrades, attach a payment method, add a paid API/RPC, fund 
 - Paper ledger export and restore scripts now verify the hash chain and accounting replay, use a temporary validation database and a transactional target restore. A real hosted restore drill has not yet been performed.
 - Latest implementation branch: hardening/live-safety-and-backtest-drawdown. Draft PR #12 remains open and unmerged. Branch CI is being iterated; do not merge until the latest full Python/Ruff/Mypy/Playwright + Node proxy tests, Rust and Docker jobs all pass.
 - Main remains Paper-first and has not been modified by this implementation. Live remains disabled, the owner has not supplied gas budgets, no wallet was funded and no transaction was broadcast.
+
+- Live receipt reconciliation now requires Base `finalized` head rather than a fixed block count, due to fast 200 ms L2 blocks after the Denim upgrade. RPC lacking finality-tag support and block-hash mismatches remain fail-closed.

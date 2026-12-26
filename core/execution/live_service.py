@@ -877,13 +877,37 @@ class LiveTradeService:
                 return {"status": "not_seen_unresolved"}
             return {"status": "pending"}
         block_number = int(receipt["blockNumber"])
+        receipt_block_hash = bytes(receipt["blockHash"])
         head_number = int(web3.eth.block_number)
+        try:
+            safe_block_number = int(web3.eth.get_block("safe")["number"])
+            finalized_block_number = int(web3.eth.get_block("finalized")["number"])
+            canonical_block_hash = bytes(web3.eth.get_block(block_number)["hash"])
+        except Exception as exc:
+            # Base finality tags are mandatory for Live settlement; never fall back to block counts.
+            raise LiveTradeServiceError(
+                "Base RPC does not expose safe/finalized block state; wallet remains locked"
+            ) from exc
         confirmations = max(0, head_number - block_number + 1)
-        if confirmations < 12:
+        safe_confirmations = max(0, safe_block_number - block_number + 1)
+        finalized_confirmations = max(0, finalized_block_number - block_number + 1)
+        if canonical_block_hash != receipt_block_hash:
             return {
-                "status": "included_pending_confirmations",
+                "status": "reorg_detected_unresolved",
                 "block_number": block_number,
                 "confirmations": confirmations,
+                "safe_block_number": safe_block_number,
+                "finalized_block_number": finalized_block_number,
+            }
+        if block_number > finalized_block_number:
+            return {
+                "status": "included_pending_finality",
+                "block_number": block_number,
+                "confirmations": confirmations,
+                "safe_confirmations": safe_confirmations,
+                "safe_block_number": safe_block_number,
+                "finalized_confirmations": finalized_confirmations,
+                "finalized_block_number": finalized_block_number,
             }
         receipt_status = int(receipt["status"])
         gas_used = int(receipt["gasUsed"])
@@ -909,6 +933,11 @@ class LiveTradeService:
             "status": "confirmed" if receipt_status == 1 else "reverted",
             "block_number": block_number,
             "confirmations": confirmations,
+            "safe_confirmations": safe_confirmations,
+            "safe_block_number": safe_block_number,
+            "finalized_confirmations": finalized_confirmations,
+            "finalized_block_number": finalized_block_number,
+            "finality_policy": "base_finalized_block_tag",
             "gas_used": gas_used,
             "effective_gas_price_wei": int(receipt.get("effectiveGasPrice", 0)),
             "l1_fee_wei": l1_fee,

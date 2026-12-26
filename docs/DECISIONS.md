@@ -72,3 +72,12 @@ Keep the minimal V1 contract available for compatibility, but use V2 for full MV
 - The Render Worker plan in the Blueprint is billable; no zero-cost Worker is promised. The first Blueprint sync requires workspace and plan review and explicit owner approval. No resource is created by this code change.
 - Paper ledger export replays the chain before export, writes a private non-overwriting file and includes a checksummed manifest. Restore validates the export and semantics in a disposable database before importing the event chain atomically into the target.
 - The Paper ledger export does not contain market history, runtime settings, encrypted secrets, database roles or the encryption key. It is not a full Postgres disaster-recovery backup.
+
+
+## ADR-011: Base L2 transaction settlement uses the finalized block tag
+**Status:** Implemented in review branch; production validation still required.
+
+- A fixed number of Base L2 blocks is not a finality guarantee. Base block production is approximately 200 ms per canonical block after the November 2026 Denim upgrade.
+- A Live operation is not terminal merely because it has a receipt or a fixed number of L2 descendants. The reconciliation client must read Base `safe` and `finalized` block tags and verify that the receipt's block hash matches the canonical block at that height.
+- If the receipt block is above the `finalized` head, it remains included-but-unfinalized and the wallet stays locked. If the receipt/canonical block hash differs, it remains unresolved. If the RPC lacks `safe`/`finalized` support, reconciliation fails closed and the wallet stays locked.
+- A receipt is marked confirmed/reverted only once its block is at or below Base's `finalized` head. No automatic rebroadcast is permitted from this path.

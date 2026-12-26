@@ -128,7 +128,7 @@ def test_reconciliation_does_not_unlock_a_hash_not_seen_by_rpc(tmp_path, monkeyp
     store.close()
 
 
-def test_reconciliation_releases_wallet_only_after_confirmations(tmp_path, monkeypatch) -> None:
+def test_reconciliation_releases_wallet_only_after_finalized_head(tmp_path, monkeypatch) -> None:
     from core.runtime_store import RuntimeStore
 
     now = time.time_ns() // 1_000_000
@@ -146,7 +146,12 @@ def test_reconciliation_releases_wallet_only_after_confirmations(tmp_path, monke
         staticmethod(lambda rpc, tx: {
             "status": "confirmed",
             "block_number": 100,
-            "confirmations": 12,
+            "confirmations": 120,
+            "safe_confirmations": 60,
+            "safe_block_number": 159,
+            "finalized_confirmations": 12,
+            "finalized_block_number": 111,
+            "finality_policy": "base_finalized_block_tag",
             "gas_used": 21_000,
             "effective_gas_price_wei": 1,
         }),
@@ -157,6 +162,8 @@ def test_reconciliation_releases_wallet_only_after_confirmations(tmp_path, monke
     ))
 
     assert result["status"] == "confirmed"
+    assert result["finality_policy"] == "base_finalized_block_tag"
+    assert result["finalized_confirmations"] == 12
     assert store.live_execution(operation_id)["state"] == "confirmed"
     assert store.claim_live_execution(
         operation_id="swap:after-finality",
@@ -291,7 +298,12 @@ def test_reconciled_approval_refreshes_pending_allowance_flag(tmp_path, monkeypa
         staticmethod(lambda rpc, tx: {
             "status": "confirmed",
             "block_number": 100,
-            "confirmations": 12,
+            "confirmations": 120,
+            "safe_confirmations": 60,
+            "safe_block_number": 159,
+            "finalized_confirmations": 12,
+            "finalized_block_number": 111,
+            "finality_policy": "base_finalized_block_tag",
             "gas_used": 21_000,
             "effective_gas_price_wei": 1,
         }),
@@ -384,4 +396,85 @@ def test_live_drawdown_peak_survives_utc_day_rollover(tmp_path) -> None:
 
     assert daily_loss == Decimal("0")
     assert drawdown == Decimal("0.1")
+    store.close()
+
+
+
+def test_reconciliation_keeps_wallet_locked_until_base_finalized_head(tmp_path, monkeypatch) -> None:
+    from core.runtime_store import RuntimeStore
+
+    now = time.time_ns() // 1_000_000
+    store = RuntimeStore(f"sqlite:///{tmp_path / 'finality-pending.sqlite3'}")
+    store.put_secret("BASE_RPC_URL", "encrypted-rpc", now)
+    operation_id = "swap:base-not-finalized"
+    tx_hash = "0x" + "e" * 64
+    _claim_live_operation(
+        store, operation_id=operation_id, state="submitted", transaction_hash=tx_hash
+    )
+    service = LiveTradeService(store, _FakeVault(), RuntimeSettings())
+    monkeypatch.setattr(
+        LiveTradeService,
+        "_read_transaction_status",
+        staticmethod(lambda rpc, tx: {
+            "status": "included_pending_finality",
+            "block_number": 100,
+            "confirmations": 500,
+            "safe_confirmations": 300,
+            "safe_block_number": 399,
+            "finalized_confirmations": 0,
+            "finalized_block_number": 99,
+        }),
+    )
+
+    result = asyncio.run(service.reconcile_operation(
+        operation_id=operation_id, owner="operator"
+    ))
+
+    assert result["status"] == "included_pending_finality"
+    assert result["retryable"] is False
+    assert store.live_execution(operation_id)["state"] == "submitted"
+    assert store.claim_live_execution(
+        operation_id="swap:must-wait-for-finality",
+        quote_id="quote-after-finality",
+        owner="operator",
+        wallet_address="0x0000000000000000000000000000000000000001",
+        operation="swap",
+        created_at_ms=now + 10,
+    ) is False
+    store.close()
+
+
+def test_rpc_without_finalized_tag_never_releases_live_wallet_lock(tmp_path, monkeypatch) -> None:
+    from core.runtime_store import RuntimeStore
+
+    now = time.time_ns() // 1_000_000
+    store = RuntimeStore(f"sqlite:///{tmp_path / 'finality-rpc-missing.sqlite3'}")
+    store.put_secret("BASE_RPC_URL", "encrypted-rpc", now)
+    operation_id = "swap:finality-tag-missing"
+    tx_hash = "0x" + "f" * 64
+    _claim_live_operation(
+        store, operation_id=operation_id, state="submitted", transaction_hash=tx_hash
+    )
+    service = LiveTradeService(store, _FakeVault(), RuntimeSettings())
+
+    def unavailable_finality(rpc_url: str, transaction_hash: str):
+        raise LiveTradeServiceError("Base RPC does not expose safe/finalized block state")
+
+    monkeypatch.setattr(
+        LiveTradeService, "_read_transaction_status", staticmethod(unavailable_finality)
+    )
+    with pytest.raises(LiveTradeServiceError, match="finalized block state"):
+        asyncio.run(service.reconcile_operation(
+            operation_id=operation_id, owner="operator"
+        ))
+
+    assert store.live_execution(operation_id)["state"] == "submitted"
+    assert store.claim_live_execution(
+        operation_id="swap:must-remain-locked",
+        quote_id="quote-lock",
+        owner="operator",
+        wallet_address="0x0000000000000000000000000000000000000001",
+        operation="swap",
+        created_at_ms=now + 20,
+    ) is False
     store.close()
