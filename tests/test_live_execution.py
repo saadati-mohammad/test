@@ -213,6 +213,8 @@ def test_live_worker_reuses_pending_quote_until_operator_approves(tmp_path, monk
     service = LiveTradeService(store, _FakeVault(), RuntimeSettings(
         trading_mode="live",
         automation_enabled=True,
+        pool_address="0x0000000000000000000000000000000000000011",
+        base_token_address="0x0000000000000000000000000000000000000022",
     ))
     monkeypatch.setenv("LIVE_TRADING_FEATURE_ENABLED", "true")
 

@@ -100,6 +100,26 @@ class _FakeEth:
         }
 
 
+class _FakeFeeCall:
+    def __init__(self, amount: int) -> None:
+        self.amount = amount
+
+    def call(self, **kwargs) -> int:
+        return self.amount
+
+
+class _FakeGasOracleFunctions:
+    def getL1FeeUpperBound(self, transaction_size: int) -> _FakeFeeCall:
+        return _FakeFeeCall(7)
+
+    def getOperatorFee(self, gas_used: int) -> _FakeFeeCall:
+        return _FakeFeeCall(5)
+
+
+class _FakeGasOracle:
+    functions = _FakeGasOracleFunctions()
+
+
 class _FakeWeb3:
     def __init__(self, events: list[str]) -> None:
         self.eth = _FakeEth(events)
@@ -117,6 +137,7 @@ def _fake_executor(events: list[str]):
     executor.account = _FakeAccount()
     executor.min_native_balance_wei = 0
     executor.max_total_gas_cost_wei = 10**18
+    executor.gas_price_oracle = _FakeGasOracle()
 
     def fake_transaction_fees() -> dict[str, int]:
         return {"gasPrice": 1}
@@ -137,6 +158,8 @@ def test_signed_hash_is_persisted_before_rpc_broadcast() -> None:
 
     expected_hash = "0x" + "11" * 32
     assert result.transaction_hash == expected_hash
+    assert result.l1_fee_wei == 7
+    assert result.operator_fee_wei == 5
     assert events == [
         "signed:" + expected_hash,
         "rpc_broadcast",
@@ -188,7 +211,8 @@ def test_transaction_rejects_total_cost_over_owner_cap() -> None:
     executor = _fake_executor(events)
     executor.max_total_gas_cost_wei = 1
 
-    with pytest.raises(LiveExecutionError, match="total gas cost"):
+    executor.gas_price_oracle = _FakeGasOracle()
+    with pytest.raises(LiveExecutionError, match="worst-case total gas cost"):
         executor._send_transaction(_FakeFunction())
 
     assert executor.web3.eth.broadcast_count == 0

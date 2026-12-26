@@ -19,7 +19,25 @@ from web3.exceptions import TimeExhausted
 from web3.types import TxReceipt
 
 BASE_CHAIN_ID = 8453
+BASE_GAS_PRICE_ORACLE = "0x420000000000000000000000000000000000000F"
 ZERO_ADDRESS = "0x0000000000000000000000000000000000000000"
+
+BASE_GAS_PRICE_ORACLE_ABI = [
+    {
+        "type": "function",
+        "name": "getL1FeeUpperBound",
+        "stateMutability": "view",
+        "inputs": [{"name": "unsignedTxSize", "type": "uint256"}],
+        "outputs": [{"name": "", "type": "uint256"}],
+    },
+    {
+        "type": "function",
+        "name": "getOperatorFee",
+        "stateMutability": "view",
+        "inputs": [{"name": "gasUsed", "type": "uint256"}],
+        "outputs": [{"name": "", "type": "uint256"}],
+    },
+]
 
 ERC20_ABI = [
     {
@@ -221,6 +239,8 @@ class TransactionResult:
     gas_used: int
     effective_gas_price_wei: int
     status: int
+    l1_fee_wei: int = 0
+    operator_fee_wei: int = 0
 
 
 class UniswapV3BaseExecutor:
@@ -279,6 +299,9 @@ class UniswapV3BaseExecutor:
             raise LiveExecutionError("Base RPC connection failed")
         if int(self.web3.eth.chain_id) != BASE_CHAIN_ID:
             raise LiveExecutionError("wallet RPC is not connected to Base mainnet")
+        gas_oracle_address = checksum_address(BASE_GAS_PRICE_ORACLE)
+        if not bytes(self.web3.eth.get_code(cast(Any, gas_oracle_address))):
+            raise LiveExecutionError("Base GasPriceOracle predeploy has no contract code")
         router_checked = checksum_address(router_address)
         quoter_checked = checksum_address(quoter_address)
         for label, address in (
@@ -345,6 +368,10 @@ class UniswapV3BaseExecutor:
         self.max_fee_per_gas_wei = max_fee_per_gas_wei
         self.max_total_gas_cost_wei = max_total_gas_cost_wei
         eth_api = cast(Any, self.web3.eth)
+        self.gas_price_oracle = eth_api.contract(
+            address=gas_oracle_address,
+            abi=BASE_GAS_PRICE_ORACLE_ABI,
+        )
         self.router = eth_api.contract(
             address=self.router_address, abi=SWAP_ROUTER_ABI
         )
@@ -480,15 +507,6 @@ class UniswapV3BaseExecutor:
         except Exception as exc:
             raise LiveExecutionError("transaction gas estimation failed") from exc
         max_fee = fees.get("maxFeePerGas", fees.get("gasPrice", 0))
-        maximum_transaction_cost = gas_limit * max_fee
-        if maximum_transaction_cost > self.max_total_gas_cost_wei:
-            raise LiveExecutionError(
-                "worst-case transaction gas cost exceeds the owner-configured ETH cap"
-            )
-        native_balance = int(self.web3.eth.get_balance(self.account.address))
-        if native_balance < gas_limit * max_fee + self.min_native_balance_wei:
-            raise LiveExecutionError("wallet has insufficient native ETH for gas reserve")
-
         transaction = function.build_transaction({
             "from": self.account.address,
             "nonce": nonce,
@@ -497,6 +515,34 @@ class UniswapV3BaseExecutor:
             **fees,
         })
         signed = self.account.sign_transaction(transaction)
+        try:
+            # Base's upper-bound oracle adds 68 bytes for the signature. Passing the
+            # already-signed envelope length is deliberately conservative.
+            l1_fee_upper_bound = int(
+                self.gas_price_oracle.functions.getL1FeeUpperBound(
+                    len(signed.raw_transaction)
+                ).call()
+            )
+            operator_fee_upper_bound = int(
+                self.gas_price_oracle.functions.getOperatorFee(gas_limit).call()
+            )
+        except Exception as exc:
+            raise LiveExecutionError(
+                "Base L1/Operator fee preflight failed; transaction was not broadcast"
+            ) from exc
+        maximum_l2_fee = gas_limit * max_fee
+        maximum_transaction_cost = (
+            maximum_l2_fee + l1_fee_upper_bound + operator_fee_upper_bound
+        )
+        if maximum_transaction_cost > self.max_total_gas_cost_wei:
+            raise LiveExecutionError(
+                "worst-case total gas cost exceeds the owner-configured ETH cap"
+            )
+        native_balance = int(self.web3.eth.get_balance(self.account.address))
+        if native_balance < maximum_transaction_cost + self.min_native_balance_wei:
+            raise LiveExecutionError(
+                "wallet has insufficient native ETH for total network fee and gas reserve"
+            )
         signed_hash = "0x" + bytes(self.web3.keccak(signed.raw_transaction)).hex()
         if on_signed is not None:
             try:
@@ -531,12 +577,33 @@ class UniswapV3BaseExecutor:
                 "transaction broadcast or receipt retrieval failed; inspect the persisted hash"
             ) from exc
         status = int(receipt["status"])
+        block_number = int(receipt["blockNumber"])
+        gas_used = int(receipt["gasUsed"])
+        effective_gas_price = int(receipt.get("effectiveGasPrice", max_fee))
+        receipt_l1_fee = receipt.get("l1Fee")
+        l1_fee = (
+            int(receipt_l1_fee, 16)
+            if isinstance(receipt_l1_fee, str) and receipt_l1_fee.startswith("0x")
+            else int(receipt_l1_fee)
+            if receipt_l1_fee is not None
+            else l1_fee_upper_bound
+        )
+        try:
+            operator_fee = int(
+                self.gas_price_oracle.functions.getOperatorFee(gas_used).call(
+                    block_identifier=block_number
+                )
+            )
+        except Exception:
+            operator_fee = operator_fee_upper_bound
         result = TransactionResult(
             transaction_hash=tx_hash_hex,
-            block_number=int(receipt["blockNumber"]),
-            gas_used=int(receipt["gasUsed"]),
-            effective_gas_price_wei=int(receipt.get("effectiveGasPrice", max_fee)),
+            block_number=block_number,
+            gas_used=gas_used,
+            effective_gas_price_wei=effective_gas_price,
             status=status,
+            l1_fee_wei=l1_fee,
+            operator_fee_wei=operator_fee,
         )
         if status != 1:
             raise LiveExecutionError(
