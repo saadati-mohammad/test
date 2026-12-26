@@ -8,7 +8,15 @@ version = "0.1.0"
 description = "Research-first, paper-only crypto trading agent"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["httpx>=0.28,<1", "pydantic>=2.12,<3"]
+dependencies = [
+  "cryptography>=44,<47",
+  "fastapi>=0.115,<1",
+  "httpx>=0.28,<1",
+  "psycopg[binary]>=3.2,<4",
+  "pydantic>=2.12,<3",
+  "uvicorn[standard]>=0.34,<1",
+  "web3>=7,<8",
+]
 
 [project.optional-dependencies]
 dev = [
@@ -21,7 +29,7 @@ dev = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["core*", "backtesting*", "paper_trading*"]
+include = ["core*", "apps*", "backtesting*", "paper_trading*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -11,7 +11,15 @@ from decimal import Decimal, InvalidOperation
 from uuid import uuid4
 
 from core.contracts.v1 import RiskCheckRequestV2, RiskCheckResponseV2
-from core.storage.sqlite import MarketDataStore
+from typing import Protocol, Any
+
+
+class PaperLedgerStore(Protocol):
+    def create_paper_account(self, **kwargs: Any) -> dict[str, Any]: ...
+    def append_paper_event(self, **kwargs: Any) -> dict[str, Any]: ...
+    def paper_account(self, account_id: str) -> dict[str, Any] | None: ...
+    def paper_events(self, account_id: str) -> list[dict[str, Any]]: ...
+
 
 ZERO = Decimal("0")
 
@@ -73,7 +81,7 @@ class PaperLedger:
     """Append-only account ledger requiring a matching approved Risk V2 decision."""
 
     def __init__(
-        self, store: MarketDataStore, *, clock_ms: Callable[[], int] | None = None
+        self, store: PaperLedgerStore, *, clock_ms: Callable[[], int] | None = None
     ) -> None:
         self.store = store
         self._clock_ms = clock_ms or (lambda: time.time_ns() // 1_000_000)
