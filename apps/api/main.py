@@ -627,6 +627,18 @@ def create_app(
         settings = _safe_settings(current_store)
         secrets_set = current_store.secret_names()
         live_arm_expiry = current_store.get_setting("live_arm_expires_at_ms")
+        live_monitor_status = current_store.get_setting("live_risk_monitor_last_status")
+        live_monitor_heartbeat = current_store.get_setting("live_risk_monitor_heartbeat_ms")
+        live_monitor_age = (
+            max(0, _now_ms() - live_monitor_heartbeat)
+            if type(live_monitor_heartbeat) is int else None
+        )
+        live_monitor_max_age = max(90_000, settings.market_poll_interval_seconds * 2_000)
+        live_monitor_healthy = (
+            isinstance(live_monitor_status, dict)
+            and live_monitor_age is not None
+            and live_monitor_age <= live_monitor_max_age
+        )
         snapshot = current_store.latest_snapshot(settings.pool_address) if settings.pool_address else None
         account = current_store.paper_account("default")
         paper: dict[str, Any] | None = None
@@ -696,7 +708,16 @@ def create_app(
                     and live_arm_expiry > _now_ms()
                     and os.getenv("LIVE_TRADING_FEATURE_ENABLED", "false").lower() == "true"
                 ),
-                "live_arm_expires_at_ms": current_store.get_setting("live_arm_expires_at_ms"),
+                "live_arm_expires_at_ms": live_arm_expiry,
+                "live_risk_monitor": {
+                    "healthy": live_monitor_healthy,
+                    "heartbeat_age_ms": live_monitor_age,
+                    "max_age_ms": live_monitor_max_age,
+                    "last_status": (
+                        live_monitor_status
+                        if isinstance(live_monitor_status, dict) else None
+                    ),
+                },
                 "secret_status": {
                     "base_rpc_url": "BASE_RPC_URL" in secrets_set,
                     "wallet_private_key": "WALLET_PRIVATE_KEY" in secrets_set,

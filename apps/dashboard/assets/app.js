@@ -68,6 +68,20 @@ function renderDashboard(data,secretStatus){
  $("#riskPauseState").classList.toggle("paused",!!sys.risk_paused);$("#riskPauseState").innerHTML=sys.risk_paused?'<i class="secure-dot" style="background:var(--red)"></i> مکث ریسک فعال است':'<i class="secure-dot"></i> مکث ریسک فعال نیست';
  renderVaultStatus(secretStatus||sys.secret_status||{});
  $("#liveGateState").textContent=sys.live_feature_enabled?"ON":"OFF";$("#liveWalletState").textContent=(secretStatus||sys.secret_status||{}).wallet_private_key?"YES":"NO";
+ const monitor=sys.live_risk_monitor||{},monitorStatus=monitor.last_status||{};
+ const monitorVisible=s.trading_mode==="live"||!!monitor.last_status;
+ $("#liveRiskMonitor").hidden=!monitorVisible;
+ const monitorHealthy=monitor.healthy===true;
+ $("#liveRiskMonitorState").textContent=monitorHealthy?"HEALTHY":"STALE / BLOCKED";
+ $("#liveRiskMonitorState").className=monitorHealthy?"monitor-healthy":"monitor-stale";
+ $("#liveRiskEquity").textContent=monitorStatus.equity_quote?money(monitorStatus.equity_quote):"—";
+ $("#liveRiskDailyLoss").textContent=monitorStatus.daily_loss_quote?money(monitorStatus.daily_loss_quote):"—";
+ $("#liveRiskDrawdown").textContent=monitorStatus.drawdown_fraction!==undefined?number(Number(monitorStatus.drawdown_fraction)*100,2)+"%":"—";
+ $("#liveRiskSnapshotAge").textContent=monitorStatus.market_data_age_ms!==undefined?number(Number(monitorStatus.market_data_age_ms)/1000,1)+"s":"—";
+ const monitorAge=monitor.heartbeat_age_ms;
+ $("#liveRiskMonitorNote").textContent=monitorHealthy
+  ?"Heartbeat "+number(Number(monitorAge)/1000,0)+"s قبل · "+(monitorStatus.risk_paused?"Risk Pause فعال است":"Risk Pause فعال نیست")
+  :"Heartbeat معتبر نیست؛ همه تراکنش‌های جدید Live باید مسدود بمانند.";
  const vault=secretStatus||sys.secret_status||{},ready=!!sys.live_feature_enabled&&!!sys.risk_engine&&Number(s.live_max_fee_per_gas_gwei)>0&&Number(s.live_max_gas_cost_eth)>0&&!!s.base_token_address&&!!vault.wallet_private_key&&!!vault.base_rpc_url&&!!s.factory_address&&!!s.router_address&&!!s.quoter_address&&!!s.pool_address;
  const liveExpiry=Number(sys.live_arm_expires_at_ms||0),armValid=!!sys.live_armed&&liveExpiry>Date.now();
  $("#liveModeBtn").disabled=!ready||(s.trading_mode==="live"&&armValid)||!!s.automation_enabled;

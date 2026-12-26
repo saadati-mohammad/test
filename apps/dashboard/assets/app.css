@@ -54,3 +54,13 @@
 .fold-row span,.fold-row small{color:var(--muted2);font-size:9px}
 .fold-row strong{font-size:11px}
 @media(max-width:640px){.fold-row{grid-template-columns:1fr 1fr}.row-actions{width:100%}.row-actions button{flex:1}}
+
+.live-risk-monitor{display:grid;gap:9px;margin:12px 0;padding:11px;border:1px solid var(--line);border-radius:11px;background:rgba(5,14,25,.42)}
+.live-monitor-head{display:flex;justify-content:space-between;align-items:center;gap:10px;font:700 8px 'DM Sans',sans-serif;letter-spacing:1px;color:var(--muted2)}
+.monitor-healthy{color:var(--mint)}
+.monitor-stale{color:var(--red)}
+.live-monitor-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.live-monitor-grid>div{display:grid;gap:3px;min-width:0}
+.live-monitor-grid small{font-size:8px;color:var(--muted2)}
+.live-monitor-grid b{font:600 10px 'DM Sans',sans-serif;color:var(--text);direction:ltr;overflow-wrap:anywhere}
+.live-risk-monitor p{margin:0;line-height:1.55}

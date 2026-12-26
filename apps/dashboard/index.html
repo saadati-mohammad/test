@@ -164,7 +164,18 @@
     </div>
     <aside class="settings-aside">
      <article class="panel-card security-card"><div class="security-icon">⌑</div><p class="eyebrow">ENCRYPTED VAULT</p><h3>خزانه امن</h3><p class="muted small">مقادیر در سمت سرور رمزنگاری می‌شوند و مقدار اصلی دوباره نمایش داده نمی‌شود.</p><div class="vault-status"><span>Base RPC URL</span><b id="rpcSecretStatus">تنظیم نشده</b></div><div class="vault-status"><span>Wallet Private Key</span><b id="walletSecretStatus">تنظیم نشده</b></div><button type="button" class="btn btn-outline btn-wide" id="openVaultBtn">مدیریت Secrets</button><p class="vault-warning">کلید خصوصی فقط روی HTTPS وارد شود؛ هرگز آن را در گفت‌وگو، Git یا لاگ ثبت نکنید.</p></article>
-     <article class="panel-card live-lock-card"><div class="live-lock-head"><span class="lock-icon">⌑</span><span id="liveLockBadge" class="status-pill status-warning">LOCKED</span></div><p class="eyebrow">REAL MONEY MODE</p><h3>اجرای واقعی</h3><p class="muted small">فلگ مستقل سرور، کیف پول، Router، Quoter و عبارت تأیید هم‌زمان لازم هستند.</p><div class="live-checks"><span>●</span> Live environment gate <b id="liveGateState">OFF</b></div><div class="live-checks"><span>●</span> Wallet configured <b id="liveWalletState">NO</b></div><button type="button" id="liveModeBtn" class="btn btn-danger btn-wide" disabled>فعال‌سازی Live</button>
+     <article class="panel-card live-lock-card"><div class="live-lock-head"><span class="lock-icon">⌑</span><span id="liveLockBadge" class="status-pill status-warning">LOCKED</span></div><p class="eyebrow">REAL MONEY MODE</p><h3>اجرای واقعی</h3><p class="muted small">فلگ مستقل سرور، کیف پول، Router، Quoter و عبارت تأیید هم‌زمان لازم هستند.</p><div class="live-checks"><span>●</span> Live environment gate <b id="liveGateState">OFF</b></div><div class="live-checks"><span>●</span> Wallet configured <b id="liveWalletState">NO</b></div>
+      <div id="liveRiskMonitor" class="live-risk-monitor" hidden aria-live="polite">
+       <div class="live-monitor-head"><span>LIVE RISK MONITOR</span><b id="liveRiskMonitorState" class="monitor-stale">NOT RUNNING</b></div>
+       <div class="live-monitor-grid">
+        <div><small>Equity</small><b id="liveRiskEquity">—</b></div>
+        <div><small>Daily Loss</small><b id="liveRiskDailyLoss">—</b></div>
+        <div><small>Drawdown</small><b id="liveRiskDrawdown">—</b></div>
+        <div><small>Snapshot Age</small><b id="liveRiskSnapshotAge">—</b></div>
+       </div>
+       <p id="liveRiskMonitorNote" class="muted tiny">بدون Heartbeat معتبر، ارسال Live قفل است.</p>
+      </div>
+      <button type="button" id="liveModeBtn" class="btn btn-danger btn-wide" disabled>فعال‌سازی Live</button>
  <button type="button" id="paperModeBtn" class="btn btn-outline btn-wide" hidden>بازگشت امن به Paper</button>
 <div id="liveExecutionControls" class="live-execution-controls" hidden>
  <div class="live-form-title">REAL SWAP CONSOLE</div>
