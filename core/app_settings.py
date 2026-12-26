@@ -21,6 +21,7 @@ class RuntimeSettings(BaseModel):
     quote_token_address: str = BASE_USDC
     router_address: str = ""
     quoter_address: str = ""
+    factory_address: str = ""
     uniswap_fee_tier: Literal[100, 500, 3000, 10000] = 3000
     quote_currency: Literal["USDC"] = "USDC"
 
@@ -37,6 +38,7 @@ class RuntimeSettings(BaseModel):
     min_pool_liquidity: Decimal = Field(default=Decimal("250000"), ge=0, max_digits=28)
     max_slippage_bps: Decimal = Field(default=Decimal("75"), ge=0, lt=10000, max_digits=10)
     live_max_fee_per_gas_gwei: Decimal = Field(default=Decimal("0"), ge=0, le=100, max_digits=12, decimal_places=9)
+    live_max_gas_cost_eth: Decimal = Field(default=Decimal("0"), ge=0, le=1, max_digits=24, decimal_places=18)
     max_market_data_age_ms: int = Field(default=120000, ge=1000, le=600000)
     max_latest_candle_age_ms: int = Field(default=180000, ge=60000, le=900000)
     market_poll_interval_seconds: int = Field(default=60, ge=30, le=300)
@@ -54,7 +56,7 @@ class RuntimeSettings(BaseModel):
 
     @field_validator(
         "pool_address", "base_token_address", "quote_token_address",
-        "router_address", "quoter_address",
+        "router_address", "quoter_address", "factory_address",
     )
     @classmethod
     def validate_optional_evm_address(cls, value: str) -> str:

@@ -58,7 +58,52 @@ ERC20_ABI = [
     },
 ]
 
+UNISWAP_V3_FACTORY_ABI = [
+    {
+        "type": "function",
+        "name": "getPool",
+        "stateMutability": "view",
+        "inputs": [
+            {"name": "tokenA", "type": "address"},
+            {"name": "tokenB", "type": "address"},
+            {"name": "fee", "type": "uint24"},
+        ],
+        "outputs": [{"name": "pool", "type": "address"}],
+    },
+]
+
+UNISWAP_V3_POOL_ABI = [
+    {
+        "type": "function",
+        "name": "token0",
+        "stateMutability": "view",
+        "inputs": [],
+        "outputs": [{"name": "", "type": "address"}],
+    },
+    {
+        "type": "function",
+        "name": "token1",
+        "stateMutability": "view",
+        "inputs": [],
+        "outputs": [{"name": "", "type": "address"}],
+    },
+    {
+        "type": "function",
+        "name": "fee",
+        "stateMutability": "view",
+        "inputs": [],
+        "outputs": [{"name": "", "type": "uint24"}],
+    },
+]
+
 QUOTER_V2_ABI = [
+    {
+        "type": "function",
+        "name": "factory",
+        "stateMutability": "view",
+        "inputs": [],
+        "outputs": [{"name": "", "type": "address"}],
+    },
     {
         "type": "function",
         "name": "quoteExactInputSingle",
@@ -84,6 +129,13 @@ QUOTER_V2_ABI = [
 ]
 
 SWAP_ROUTER_ABI = [
+    {
+        "type": "function",
+        "name": "factory",
+        "stateMutability": "view",
+        "inputs": [],
+        "outputs": [{"name": "", "type": "address"}],
+    },
     {
         "type": "function",
         "name": "exactInputSingle",
@@ -183,11 +235,16 @@ class UniswapV3BaseExecutor:
         quoter_address: str,
         fee_tier: int,
         slippage_bps: int,
+        factory_address: str = "",
+        pool_address: str = "",
+        base_token_address: str = "",
+        quote_token_address: str = "",
         timeout_seconds: float = 12.0,
         deadline_seconds: int = 90,
         max_quote_block_age: int = 2,
         min_native_balance_wei: int = 100_000_000_000_000,
         max_fee_per_gas_wei: int = 0,
+        max_total_gas_cost_wei: int = 0,
         web3_instance: Any | None = None,
     ) -> None:
         if os.getenv("LIVE_TRADING_FEATURE_ENABLED", "false").lower() != "true":
@@ -204,6 +261,16 @@ class UniswapV3BaseExecutor:
             raise ValueError("invalid RPC timeout or transaction deadline")
         if type(max_fee_per_gas_wei) is not int or max_fee_per_gas_wei <= 0:
             raise ValueError("a positive owner-configured gas fee cap is required")
+        if type(max_total_gas_cost_wei) is not int or max_total_gas_cost_wei <= 0:
+            raise ValueError("a positive owner-configured total gas cost cap is required")
+        if not all((factory_address, pool_address, base_token_address, quote_token_address)):
+            raise ValueError("Factory, Pool, base token and quote token must be configured")
+        factory_checked = checksum_address(factory_address)
+        pool_checked = checksum_address(pool_address)
+        base_checked = checksum_address(base_token_address)
+        quote_checked = checksum_address(quote_token_address)
+        if base_checked.lower() == quote_checked.lower():
+            raise ValueError("configured Base pool tokens must be different")
 
         self.web3 = web3_instance or Web3(
             HTTPProvider(rpc_url, request_kwargs={"timeout": timeout_seconds})
@@ -212,24 +279,71 @@ class UniswapV3BaseExecutor:
             raise LiveExecutionError("Base RPC connection failed")
         if int(self.web3.eth.chain_id) != BASE_CHAIN_ID:
             raise LiveExecutionError("wallet RPC is not connected to Base mainnet")
-        if not bytes(self.web3.eth.get_code(cast(Any, checksum_address(router_address)))):
-            raise LiveExecutionError("configured Router address has no contract code")
-        if not bytes(self.web3.eth.get_code(cast(Any, checksum_address(quoter_address)))):
-            raise LiveExecutionError("configured Quoter address has no contract code")
+        router_checked = checksum_address(router_address)
+        quoter_checked = checksum_address(quoter_address)
+        for label, address in (
+            ("Factory", factory_checked),
+            ("Pool", pool_checked),
+            ("Router", router_checked),
+            ("Quoter", quoter_checked),
+            ("base token", base_checked),
+            ("quote token", quote_checked),
+        ):
+            if not bytes(self.web3.eth.get_code(cast(Any, address))):
+                raise LiveExecutionError(f"configured {label} address has no contract code")
+        eth_api = cast(Any, self.web3.eth)
+        factory = eth_api.contract(address=factory_checked, abi=UNISWAP_V3_FACTORY_ABI)
+        pool = eth_api.contract(address=pool_checked, abi=UNISWAP_V3_POOL_ABI)
+        try:
+            resolved_pool = checksum_address(
+                factory.functions.getPool(base_checked, quote_checked, fee_tier).call()
+            )
+            pool_token0 = checksum_address(pool.functions.token0().call())
+            pool_token1 = checksum_address(pool.functions.token1().call())
+            pool_fee = int(pool.functions.fee().call())
+            router_factory = checksum_address(
+                eth_api.contract(address=router_checked, abi=SWAP_ROUTER_ABI)
+                .functions.factory().call()
+            )
+            quoter_factory = checksum_address(
+                eth_api.contract(address=quoter_checked, abi=QUOTER_V2_ABI)
+                .functions.factory().call()
+            )
+        except Exception as exc:
+            raise LiveExecutionError(
+                "configured Factory, Pool, Router or Quoter failed V3 identity checks"
+            ) from exc
+        if resolved_pool.lower() != pool_checked.lower():
+            raise LiveExecutionError("configured Pool is not the Factory pool for the selected tokens/fee")
+        if {pool_token0.lower(), pool_token1.lower()} != {
+            base_checked.lower(), quote_checked.lower()
+        }:
+            raise LiveExecutionError("configured Pool token0/token1 do not match selected assets")
+        if pool_fee != fee_tier:
+            raise LiveExecutionError("configured Pool fee tier does not match the selected fee")
+        if router_factory.lower() != factory_checked.lower():
+            raise LiveExecutionError("Router does not point to the configured Uniswap V3 Factory")
+        if quoter_factory.lower() != factory_checked.lower():
+            raise LiveExecutionError("Quoter does not point to the configured Uniswap V3 Factory")
 
         try:
             self.account = self.web3.eth.account.from_key(private_key)
         except Exception as exc:
             raise ValueError("private key is invalid") from exc
 
-        self.router_address = checksum_address(router_address)
-        self.quoter_address = checksum_address(quoter_address)
+        self.router_address = router_checked
+        self.quoter_address = quoter_checked
+        self.factory_address = factory_checked
+        self.pool_address = pool_checked
+        self.base_token_address = base_checked
+        self.quote_token_address = quote_checked
         self.fee_tier = fee_tier
         self.slippage_bps = slippage_bps
         self.deadline_seconds = deadline_seconds
         self.max_quote_block_age = max_quote_block_age
         self.min_native_balance_wei = min_native_balance_wei
         self.max_fee_per_gas_wei = max_fee_per_gas_wei
+        self.max_total_gas_cost_wei = max_total_gas_cost_wei
         eth_api = cast(Any, self.web3.eth)
         self.router = eth_api.contract(
             address=self.router_address, abi=SWAP_ROUTER_ABI
@@ -366,6 +480,11 @@ class UniswapV3BaseExecutor:
         except Exception as exc:
             raise LiveExecutionError("transaction gas estimation failed") from exc
         max_fee = fees.get("maxFeePerGas", fees.get("gasPrice", 0))
+        maximum_transaction_cost = gas_limit * max_fee
+        if maximum_transaction_cost > self.max_total_gas_cost_wei:
+            raise LiveExecutionError(
+                "worst-case transaction gas cost exceeds the owner-configured ETH cap"
+            )
         native_balance = int(self.web3.eth.get_balance(self.account.address))
         if native_balance < gas_limit * max_fee + self.min_native_balance_wei:
             raise LiveExecutionError("wallet has insufficient native ETH for gas reserve")
