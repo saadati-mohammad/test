@@ -190,7 +190,7 @@ async def _process_new_candle(
     *,
     store: RuntimeStore,
     settings: RuntimeSettings,
-    ledger: PaperLedger,
+    ledger: PaperLedger | None,
     snapshot: Any,
     candles: list[Any],
     vault: SecretVault,

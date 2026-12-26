@@ -331,8 +331,41 @@ class LiveTradeService:
         executor = await asyncio.to_thread(self._load_executor)
         try:
             quote = self._quote_from_payload(pending)
-            result = await asyncio.to_thread(executor.approve_exact, quote)
+            prior = self.store.latest_events(500)
+            if any(
+                event["event_type"] == "live_allowance_intent"
+                and event["payload"].get("quote_id") == quote_id
+                for event in prior
+            ):
+                raise LiveTradeServiceError(
+                    "An approval attempt was already recorded for this quote; inspect its status"
+                )
             now = time.time_ns() // 1_000_000
+            self.store.insert_event(
+                event_id=secrets.token_hex(16),
+                event_type="live_allowance_intent",
+                severity="critical",
+                occurred_at_ms=now,
+                payload={
+                    "quote_id": quote_id,
+                    "token": quote.token_in,
+                    "spender": executor.router_address,
+                    "exact_amount_raw": quote.amount_in_raw,
+                },
+            )
+
+            def on_broadcast(tx_hash: str) -> None:
+                self.store.insert_event(
+                    event_id=secrets.token_hex(16),
+                    event_type="live_allowance_submitted",
+                    severity="critical",
+                    occurred_at_ms=time.time_ns() // 1_000_000,
+                    payload={"quote_id": quote_id, "transaction_hash": tx_hash},
+                )
+
+            result = await asyncio.to_thread(
+                executor.approve_exact, quote, on_broadcast
+            )
             tx_hash = result.transaction_hash if result else None
             self.store.insert_event(
                 event_id=secrets.token_hex(16),
@@ -376,9 +409,12 @@ class LiveTradeService:
         previous = self.store.latest_events(500)
         for event in previous:
             payload = event["payload"]
-            if payload.get("quote_id") == quote_id and event["event_type"] == "live_transaction_submitted":
+            if payload.get("quote_id") == quote_id and event["event_type"] in {
+                "live_transaction_intent", "live_transaction_submitted",
+                "live_transaction_confirmed",
+            }:
                 raise LiveTradeServiceError(
-                    "A transaction was already broadcast for this quote; inspect its hash before retrying"
+                    "A transaction attempt was already recorded for this quote; inspect its status before retrying"
                 )
 
         executor = await asyncio.to_thread(self._load_executor)
@@ -431,6 +467,7 @@ class LiveTradeService:
                     "side": pending["side"],
                     "wallet_address": fresh.wallet_address,
                     "risk_request_id": request.request_id,
+                    "risk_approved": response.approved,
                     "notional": request.intent.notional,
                 },
             )
@@ -489,9 +526,12 @@ class LiveTradeService:
             payload = event["payload"]
             if (
                 payload.get("signal_id") == signal_id
-                and event["event_type"] == "live_transaction_submitted"
+                and event["event_type"] in {
+                    "live_transaction_intent", "live_transaction_submitted",
+                    "live_transaction_confirmed",
+                }
             ):
-                return {"status": "already_submitted", "retryable": False}
+                return {"status": "intent_unresolved_or_submitted", "retryable": False}
         executor = await asyncio.to_thread(self._load_executor)
         try:
             encrypted_rpc = self.store.get_secret("BASE_RPC_URL")

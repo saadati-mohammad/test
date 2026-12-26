@@ -379,7 +379,11 @@ class UniswapV3BaseExecutor:
             )
         return result
 
-    def approve_exact(self, quote: SwapQuote) -> TransactionResult | None:
+    def approve_exact(
+        self,
+        quote: SwapQuote,
+        on_broadcast: Callable[[str], None] | None = None,
+    ) -> TransactionResult | None:
         """Approve only the exact input amount. No unlimited approval is ever issued."""
         if quote.wallet_address.lower() != self.account.address.lower():
             raise LiveExecutionError("quote wallet does not match the loaded signer")
@@ -388,7 +392,7 @@ class UniswapV3BaseExecutor:
             return None
         token = self.token_contract(quote.token_in)
         function = token.functions.approve(self.router_address, quote.amount_in_raw)
-        return self._send_transaction(function)
+        return self._send_transaction(function, on_broadcast=on_broadcast)
 
     def execute_swap(
         self,
