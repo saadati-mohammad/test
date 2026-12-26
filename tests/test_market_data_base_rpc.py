@@ -6,7 +6,7 @@ from decimal import Decimal
 import httpx
 import pytest
 
-from core.market_data.base_rpc import BaseRpcError, BaseV3PoolProvider
+from core.market_data.base_rpc import BaseRpcError, BaseV3RpcProvider
 
 POOL = "0x0000000000000000000000000000000000000011"
 BASE = "0x0000000000000000000000000000000000000022"
@@ -63,7 +63,7 @@ def test_base_rpc_reads_block_pinned_v3_pool_snapshot() -> None:
         )
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    provider = BaseV3PoolProvider(
+    provider = BaseV3RpcProvider(
         pool_address=POOL,
         base_token_address=BASE,
         quote_token_address=USDC,
@@ -105,7 +105,7 @@ def test_base_rpc_rejects_pair_mismatch() -> None:
         return httpx.Response(200, json={"jsonrpc": "2.0", "id": body["id"], "result": result})
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    provider = BaseV3PoolProvider(
+    provider = BaseV3RpcProvider(
         pool_address=POOL, base_token_address=BASE, quote_token_address=USDC,
         rpc_url="https://rpc.test", http_client=client,
         clock_ms=lambda: TIMESTAMP * 1000,
@@ -128,7 +128,7 @@ def test_base_rpc_rejects_future_block_timestamp() -> None:
         return httpx.Response(200, json={"jsonrpc": "2.0", "id": body["id"], "result": result})
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    provider = BaseV3PoolProvider(
+    provider = BaseV3RpcProvider(
         pool_address=POOL, base_token_address=BASE, quote_token_address=USDC,
         rpc_url="https://rpc.test", http_client=client,
         clock_ms=lambda: TIMESTAMP * 1000,
