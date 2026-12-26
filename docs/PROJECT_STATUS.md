@@ -28,7 +28,7 @@ Passing CI verifies code and packaging; it does not yet verify a hosted deployme
 | Versioned contracts | IMPLEMENTED | Shared V1/V2 models and fixtures. |
 | Base market data | IMPLEMENTED | Read-only Base V3 block snapshots and GeckoTerminal historical OHLCV adapters. |
 | Data quality and persistence | IMPLEMENTED | Raw payload hashes, candle validation, closed-candle reads and PostgreSQL runtime store. |
-| Feature pipeline and strategy registry | IMPLEMENTED — BASELINE + RESEARCH PROTOTYPE | Closed-candle indicators include simple-window RSI and close z-score; deterministic regime labels; Baseline Momentum default and fixed Range Mean-Reversion research strategy. The latter is Paper/backtest-only and blocked from Live. |
+| Feature pipeline and strategy registry | IMPLEMENTED — BASELINE + BACKTEST RESEARCH | Closed-candle indicators include simple-window RSI and close z-score; deterministic regime labels; Baseline Momentum is the only Paper/runtime strategy. Fixed Range Mean-Reversion is isolated to historical Backtest/Walk-forward. |
 | Rust Risk Engine | DONE | Independent CLI, V2 policy and fail-closed Python process client; format, Clippy, tests and release build pass. |
 | Historical backtesting | PARTIAL | Manual OHLCV backfill and fixed-parameter expanding-window OOS Walk-forward are implemented in the review branch. Per-candle historical pool depth and an independently frozen final holdout remain absent. |
 | Paper portfolio and ledger | IMPLEMENTED | Append-only hash-chained ledger with Risk V2 references and tested accounting invariants. |
@@ -89,5 +89,14 @@ Do not approve paid upgrades, attach a payment method, add a paid API/RPC, fund 
 - Phase 16 research foundation has a versioned strategy registry, a deterministic market-regime classifier and a fixed-parameter Range Mean-Reversion prototype. This is not an ML system, not an optimized strategy and not evidence of profitability. Full Phase 16 remains deferred behind out-of-sample and hosted Paper gates.
 - Base active quote liquidity is a V3 virtual-reserve estimate capped by quote-token balance, not an executable-depth guarantee. Historical backtesting still lacks a per-candle V3 liquidity/depth feed.
 
-- Strategy selection now requires Automation off and a verified flat Paper ledger; signal events persist strategy/version/parameter hash and feature/candle provenance. The feature schema emitting RSI and close z-score is versioned as 1.1.0.
+- Signal events persist strategy/version/parameter hash and feature snapshot/candle provenance. The feature schema emitting RSI and close z-score is versioned as 1.1.0. Paper runtime remains Baseline-only; Range Mean-Reversion is historical Backtest/Walk-forward only.
 - Public deployment remains blocked by the in-memory login rate limiter using request.client.host. Behind the Vercel-to-Render proxy this host identifies the proxy egress, not an authenticated end-user identity; multi-instance deployments also do not share the limiter. Use a shared identity-aware limit before public exposure.
+
+
+## Scope and evidence reconciliation — 2026-12-26
+
+- Current `main` remains `d818c6e10dbfdef9532bde503e5d6a9429e21cf9`. Review work is confined to Draft PR #12 and is not merged.
+- Review commit `a24dba57b6f7be52ab078cc086beeb171a58a55d`: CI run `51929367141` passed Python, Rust and Docker. CodeQL analyses for Python, Rust, JavaScript/TypeScript and Actions passed in run `51929367145`; dependency audit was still running when checked.
+- Range Mean-Reversion is historical Backtest/Walk-forward only. RuntimeSettings, API runtime persistence and the Paper Worker remain Baseline-only. Do not start a second strategy in the hosted Paper evaluation until Phase 15 and the independent strategy gates pass.
+- Vercel/Render topology and Paper ledger export/restore are code/configuration only. No Vercel project or Render resource has been provisioned. The Render Background Worker plan is billable and requires explicit owner approval.
+- A shared identity-aware login rate limiter is required before public deployment: the current in-memory throttle keys on `request.client.host`, not an end-user identity behind the Vercel proxy, and is not shared across API instances.

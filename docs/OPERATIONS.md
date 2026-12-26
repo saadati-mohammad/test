@@ -101,4 +101,4 @@ A Live receipt is not treated as settled on first inclusion or after a fixed L2 
 
 ### Strategy selection and Live restriction
 
-Baseline Momentum is the default Paper strategy. Range Mean-Reversion is an experimental, fixed-parameter research strategy that can be selected in Paper settings or in Backtest/Walk-forward. The editable Momentum thresholds do not apply to the Range Mean-Reversion prototype. The Live mode path accepts only Baseline Momentum and performs an independent strategy check inside the Live service; do not bypass either check by editing database settings directly.
+Paper execution is pinned to Baseline Momentum. Range Mean-Reversion is selectable only in historical Backtest/Walk-forward and cannot be saved as a runtime setting or executed by the Worker. Keep Phase 15 measurements focused on the baseline; do not move an experimental strategy into Paper until its independent OOS and strategy-specific Paper gates have passed. Live accepts Baseline Momentum only and checks that allowlist independently inside the Live service.

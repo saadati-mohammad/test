@@ -119,4 +119,4 @@ Phase 13 remains open until the Render Blueprint is approved, deployed and live 
 
 
 ### Phase 16 implementation note — 2026-12-26
-A small research foundation is now present in the review branch: a versioned strategy registry, a deterministic heuristic regime classifier and a fixed-parameter Range Mean-Reversion prototype that can be compared in Paper/backtests. It is not an ML implementation and does not complete Phase 16. The remaining exits still require independent OOS tests, strategy-specific Paper evaluation, experiment tracking, drift monitoring and a controlled allocation policy. The research strategy is explicitly blocked from Live.
+A small research foundation is present in the review branch: a versioned strategy registry, deterministic heuristic regime classifier and fixed-parameter Range Mean-Reversion prototype for historical Backtest/Walk-forward only. Paper remains pinned to Baseline Momentum until Phase 15 is complete and the new strategy passes independent OOS and strategy-specific Paper gates. This is not an ML implementation and does not complete Phase 16; experiment tracking, drift monitoring and controlled allocation remain open.

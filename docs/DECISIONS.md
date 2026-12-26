@@ -83,20 +83,11 @@ Keep the minimal V1 contract available for compatibility, but use V2 for full MV
 - A receipt is marked confirmed/reverted only once its block is at or below Base's `finalized` head. No automatic rebroadcast is permitted from this path.
 
 
-## ADR-012: Explicit research strategy registry with a Live allowlist
+## ADR-012: Experimental strategies remain outside the Paper runtime until evaluation gates pass
 **Status:** Implemented in review branch; strategy evaluation and Paper gates remain pending.
 
-- The strategy registry allows explicit strategy IDs in Paper settings, Backtest and Walk-forward. Baseline Momentum `1.0.0` remains the default.
-- Range Mean-Reversion `0.1.0-research` is a fixed-parameter, long/flat prototype using a hand-written range regime, simple-window RSI and slow-window close z-score. It is intended for comparison and research only.
-- RuntimeSettings rejects Range Mean-Reversion in Live mode; the LiveTradeService independently rejects any strategy other than Baseline Momentum. No strategy selector can bypass the Rust Risk Engine.
-- The prototype is not a profitability claim. It remains provisional until independent out-of-sample results, realistic DEX execution-cost/liquidity modelling and the full hosted Paper evaluation pass.
-
-
-## ADR-012: Strategy changes require an idle, flat Paper account
-**Status:** Implemented in review branch.
-
-- The Paper account is a shared ledger. Mixing open positions across strategies would allow a new strategy to manage or close inventory opened by a different strategy.
-- The API rejects a strategy change while Worker automation is enabled.
-- Before a change, the API replays the complete Paper ledger and requires the position quantity to equal zero. A ledger integrity/replay error blocks the change.
-- Every generated signal event records the strategy ID/version, parameter hash, feature snapshot ID and source candle ID. This is provenance, not proof of edge or profitability.
-- The strategy change does not change RuntimeSettings in Live. Only Baseline Momentum is eligible for Live; the Live service checks this separately.
+- The MVP Paper evaluation is intended to measure Baseline Momentum under a fixed configuration. Introducing a second strategy before the required Phase 15 observation would confound that baseline evaluation.
+- RuntimeSettings and the Paper Worker therefore accept Baseline Momentum only. The API runtime settings schema rejects experimental strategy IDs, and the Worker has an independent fail-closed check.
+- Range Mean-Reversion `0.1.0-research` remains a fixed-parameter prototype for historical Backtest/Walk-forward only. Backtest endpoints pass the selected research ID into a scoped engine copy; it is not persisted as a runtime strategy and cannot be executed by the Worker.
+- Each later strategy must pass independent out-of-sample, strategy-specific Paper and regime-coverage gates before it can enter the Paper runtime.
+- Signal events retain strategy ID/version, parameter hash, feature snapshot ID and source candle ID for research provenance.

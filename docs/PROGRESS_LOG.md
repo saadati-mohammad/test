@@ -88,3 +88,10 @@
 - Signal events record strategy ID/version, parameter hash, feature snapshot ID and source candle ID for auditability.
 - Feature schema version was bumped from 1.0.0 to 1.1.0 for RSI and close z-score; added an assertion in the feature pipeline tests.
 - Public deployment remains blocked on a shared identity-aware login rate limiter because the current per-request.client.host in-memory throttle is not valid behind a multi-user reverse proxy/multi-instance API.
+
+
+## 2026-12-26 — Requirements and strategy-scope reconciliation
+- The product requirements and Phase 15→16 sequence require baseline Paper evidence before experimental strategies enter Paper. Range Mean-Reversion is restricted to historical Backtest/Walk-forward.
+- RuntimeSettings and the Paper Worker remain Baseline-only; the Paper settings UI exposes no experimental strategy selector.
+- Historical research code and feature calculations remain versioned for comparison, but do not complete Phase 16 or change the 30-day baseline Paper evaluation.
+- Updated strategy/architecture/runbook/security/app README and handoff documentation to match the executable runtime boundary and deployment blockers.

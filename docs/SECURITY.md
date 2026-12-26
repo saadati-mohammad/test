@@ -61,7 +61,7 @@ Never run real-money tests as part of CI. Use forked-chain/contract mocks for ex
 ## Strategy execution boundary
 
 - Baseline Momentum remains the only strategy accepted by Live.
-- The Range Mean-Reversion research prototype is selectable only in Paper settings and Backtest/Walk-forward. RuntimeSettings validation and LiveTradeService both reject an experimental strategy in Live mode.
+- The Range Mean-Reversion research prototype is selectable only in historical Backtest/Walk-forward. RuntimeSettings and the Paper Worker reject it for every runtime mode; LiveTradeService independently permits Baseline Momentum only.
 - Strategy selection does not authorize an order. Paper proposals still pass through the Rust Risk Engine; strategy code has no signer or broadcast capability.
 
 

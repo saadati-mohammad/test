@@ -37,17 +37,17 @@ The baseline emits a deterministic signal ID, canonical parameter hash, confiden
 
 ## Range Mean-Reversion — `range-mean-reversion@0.1.0-research`
 
-This is an experimental, long/flat strategy available only for Paper and historical research:
+This is an experimental, long/flat strategy available only for historical Backtest/Walk-forward research. It is not enabled in the Paper worker:
 
 - Entry requires the regime classifier to say `range`, close z-score at or below -1.5, RSI at or below 35, quote-volume ratio at least 0.6, ATR/close at most 3%, and realized volatility at most 2.5%.
 - Exit is emitted only for an existing position when z-score reaches at least +0.25, RSI reaches at least 55, or regime becomes trending-down/high-volatility.
 - Otherwise it emits HOLD with the regime and relevant feature values in its rationale.
 
-Its parameters are currently fixed and versioned in code; they are not yet a user-tuned optimization surface. The strategy is selectable in Paper settings and in Backtest/Walk-forward requests. Because both strategies share one Paper ledger, changing the selected strategy is allowed only after Automation is stopped and the Paper account is flat; the API replays the ledger before accepting that change. It is deliberately rejected by RuntimeSettings in Live mode and checked again by the Live service immediately before any Live operation. Baseline Momentum remains the only Live-eligible strategy.
+Its parameters are currently fixed and versioned in code; they are not yet a user-tuned optimization surface. The strategy is selectable only in historical Backtest/Walk-forward requests. RuntimeSettings rejects it in both Paper and Live modes, and the Paper worker explicitly permits Baseline Momentum only. The Live service independently permits Baseline Momentum only. This keeps the Phase 15 Paper evaluation focused on the baseline before experimental strategies can enter Paper.
 
 ## Backtest and Paper integration
 
-The same explicit registry is used by the Paper worker and historical BacktestEngine. Backtest reports record strategy ID, version, canonical parameter hash and configuration. Walk-forward applies the selected fixed strategy independently to each expanding-window test fold; no parameter optimizer or hidden training step is implied.
+The same explicit registry is available to the Paper worker and historical BacktestEngine, but the Paper worker is pinned to Baseline Momentum by runtime validation and a worker-side fail-closed check. Historical Backtest/Walk-forward can dispatch the fixed research strategy through a backtest-scoped settings copy. Reports record strategy ID, version, canonical parameter hash and configuration. Walk-forward applies the selected fixed strategy independently to each expanding-window test fold; no parameter optimizer or hidden training step is implied.
 
 ## Limitations and evaluation requirements
 
