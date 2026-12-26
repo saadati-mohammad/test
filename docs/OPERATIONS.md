@@ -1,47 +1,94 @@
-# Server Operations — Render
+# Deployment and Operations Runbook
 
-## Blueprint resources
+## Intended architecture (implementation branch)
 
-- One Docker web service: `atlas-crypto-agent`
-- One PostgreSQL database: `atlas-crypto-agent-db`
-- Region: Frankfurt
-- Plan: Free
-- Health route: `/healthz`
-- Readiness/deploy gate: `/readyz` (database + Rust Risk Engine)
-- CI gate: deploy only after connected Git checks pass
-- Worker: embedded in the single API process (`RUN_WORKER=true`)
+- Vercel: static Persian RTL dashboard from the repository root. Root vercel.json publishes apps/dashboard and deploys a same-origin /api/* proxy.
+- Render Web: Docker API service atlas-crypto-agent, with RUN_WORKER=false.
+- Render Background Worker: independent Docker process, python -m apps.worker.runner. It owns market ingestion, Paper execution and (only after the separate Live gates) the Live risk-monitor loop.
+- Render PostgreSQL: shared runtime store for API and Worker.
+- Render environment group: one shared APP_ENCRYPTION_KEY, LIVE_TRADING_FEATURE_ENABLED=false and runtime configuration.
 
-The Blueprint pins the Live feature flag to false and generates both the encryption master key and one-time admin bootstrap token. Do not paste either value into Git, logs, screenshots or chat.
+The code and configuration are in the review branch hardening/live-safety-and-backtest-drawdown. No Vercel project, Render Blueprint, database, web service or Worker has been provisioned from this branch. Files in Git are not proof of a hosted deployment.
 
-## First boot
+## Cost and workspace approval
 
-1. Deploy/sync the Blueprint from `main`.
-2. Wait for the Docker image build and `/healthz`.
-3. Read `ADMIN_BOOTSTRAP_TOKEN` from the service environment screen.
-4. Open the public HTTPS service URL and create the first operator.
-5. Record the encryption-key backup procedure securely. Losing or rotating `APP_ENCRYPTION_KEY` without re-encrypting stored rows makes existing secrets unreadable.
-6. Add the Base RPC URL through Settings → Secure Vault. Do not paste RPC credentials into ordinary settings fields.
-7. Select and verify the pool and token contracts, then save settings.
-8. Keep Live locked and start Paper monitoring.
+The Render Blueprint requests a Free web service and Free PostgreSQL database, but the Background Worker is configured as 0.5c-512mb, which is a billable compute plan. Review the current workspace, expected monthly cost and storage lifecycle before the first Blueprint sync. Do not approve the Blueprint or create paid resources without explicit owner approval.
 
-## Free-tier constraints and monitoring
+Render Free-tier limits remain material:
+- Free web services sleep after 15 minutes without inbound traffic and may need about one minute to wake.
+- Free compute uses a shared 750 instance-hour monthly allowance.
+- Free PostgreSQL is limited to 1 GB, expires 30 days after creation, has a 14-day upgrade grace period before deletion and does not include managed backups.
+- Container filesystems are ephemeral. Persist application state in PostgreSQL.
+- A 30-day strategy evaluation cannot be treated as durable on an expiring Free database without an export/migration plan or an owner-approved persistent database.
+- Do not use frequent keep-warm pings by default; they consume nearly the entire free compute allowance.
 
-This Blueprint requests a Free web service and Free Postgres. Treat it as a short-lived test environment, not production:
+## Vercel setup
 
-- The web service spins down after 15 minutes without inbound traffic; waking it can take about one minute.
-- Free compute uses a shared allowance of 750 instance hours per workspace and calendar month. A five-minute keep-warm ping could keep this one instance active for roughly 720 hours in a 30-day month (744 hours in a 31-day month), leaving little room for any other Free services. Do not create a keep-warm monitor by default.
-- Free Postgres has 1 GB fixed storage, expires 30 days after creation, has a 14-day upgrade grace period before deletion, and does not include managed backups.
-- Free web filesystems are ephemeral. Persist application state in PostgreSQL, not the container filesystem.
-- Export the Paper ledger and any data needed for later analysis before database expiry. A 30-day Paper evaluation cannot be treated as durable on this database without an export/migration plan or an owner-approved persistent database.
-- `/readyz` is the Render deploy health check; `/healthz` is the basic process/database liveness endpoint. Neither proves fresh market data is flowing; inspect worker heartbeat, latest block age and candle age.
+Create/connect the Vercel project only after the owner has selected the target account/team.
+- Repository: saadati-mohammad/test.
+- Root Directory: repository root (not apps/dashboard), so the root API function and package scripts are included.
+- Framework preset: Other.
+- Build/install/output are defined in vercel.json: npm ci, npm run build, output apps/dashboard.
+- Configure API_ORIGIN for Preview and Production as the clean HTTPS origin of the Render API service, for example https://<render-api-host>. It must contain no path, query, credentials or fragment.
+- Browser calls remain on the Vercel origin. The Vercel function forwards approved /api/* requests, cookies and X-CSRF-Token to Render and returns upstream status and separate Set-Cookie headers.
+- The build deliberately fails if API_ORIGIN is missing or not a clean HTTPS origin.
 
-If uninterrupted observation or durable data is required, propose a persistent database/compute alternative and obtain separate owner approval before any paid resource is created.
+The API health routes remain on Render. A Vercel deployment does not prove that the API or Worker is healthy.
 
-## Operational checklist
+## Render Blueprint resources
 
-- Watch `worker_heartbeat_ms`, `worker_last_error`, latest block age and candle age.
-- Investigate every `worker_error`, `market_data_rejected`, `paper_order_rejected` and ledger-integrity event.
-- Verify restart behavior by redeploying while in Paper mode and confirming the next closed candle is processed once.
-- Never delete the database or reset the ledger to address an application error.
-- Keep one web process while the embedded worker is enabled; do not scale horizontally without moving the worker to a single-instance background worker or using a database-backed lease.
-- Keep `LIVE_TRADING_FEATURE_ENABLED=false` through the entire initial testing period.
+The root render.yaml describes:
+- atlas-crypto-agent: Docker Web service, Frankfurt, Free plan, /readyz deploy health check, RUN_WORKER=false.
+- atlas-crypto-agent-worker: Docker Background Worker, Frankfurt, billable 0.5c-512mb plan and command python -m apps.worker.runner.
+- atlas-crypto-agent-db: PostgreSQL in Frankfurt, Free plan.
+- Shared environment group atlas-shared-runtime with one generated encryption key and Live hard kill switch pinned to false.
+
+Before syncing, verify the Render workspace/project and review every resource and plan in the Blueprint preview. The API and Worker must use the same PostgreSQL database and the same encryption key. The Worker must be able to decrypt the RPC secret saved by the API.
+
+## First boot and Paper smoke test
+
+1. Confirm the intended Vercel account and Render workspace and approve the cost plan separately.
+2. Sync/deploy the Render Blueprint and wait for API /healthz and /readyz checks.
+3. Read ADMIN_BOOTSTRAP_TOKEN from the Render API environment screen and complete first-run setup over HTTPS. Never paste the token into chat, Git, screenshots or logs.
+4. Save BASE_RPC_URL using the dashboard Secure Vault.
+5. Configure the Base V3 Factory, Pool, token pair, fee tier, Router and Quoter; verify that the addresses identify the same intended market.
+6. Confirm the shared database and encryption key are present on both API and Worker. Start with trading_mode=paper, automation off and LIVE_TRADING_FEATURE_ENABLED=false.
+7. Start the Paper worker and confirm worker_heartbeat_ms, latest block age, latest closed-candle age and processed candle IDs.
+8. Verify PostgreSQL persistence across a Worker restart and API redeploy. Confirm one closed candle is processed once and ledger replay succeeds.
+9. Only after hosted Paper smoke checks should the 30-day evaluation clock begin.
+
+## Paper ledger export and restore drill
+
+The export contains one verified Paper account and its append-only events. It does not export database users, runtime settings, market-data batches, encrypted secrets or APP_ENCRYPTION_KEY.
+
+Export before database expiry or a restore exercise:
+```bash
+python -m scripts.export_paper_ledger --account default --output /secure-backups/atlas-paper-ledger.json
+```
+
+Set DATABASE_URL in the shell before running the command. The exporter replays the hash chain first, writes a SHA-256 manifest, refuses to overwrite an existing backup and applies owner-only file permissions. Store the file outside the Render ephemeral filesystem and protect it as sensitive financial history.
+
+Restore into a fresh, owner-approved RuntimeStore target:
+```bash
+DATABASE_URL=sqlite:///./restore/atlas-restore.sqlite3 python -m scripts.restore_paper_ledger --input /secure-backups/atlas-paper-ledger.json
+```
+
+Restore checks the export checksum, event hash chain and accounting semantics in a disposable SQLite database before it inserts anything into the target. The target import is transactional and refuses to overwrite an existing account. After restoration, run the usual ledger replay and compare the final sequence/hash with the backup manifest.
+
+This is a Paper-ledger export/restore drill, not a full PostgreSQL backup strategy. Production operations still require a separately approved database-native backup, encryption-key backup/rotation plan, restore of the whole application database, and a tested recovery-time/recovery-point objective.
+
+## Monitoring and incident response
+
+- Watch API /healthz, /readyz, Worker heartbeat, Worker errors, Base snapshot age, candle age and latest processed candle.
+- Investigate every worker_error, market_data_rejected, paper_order_rejected, risk_engine_unavailable and ledger-integrity event.
+- Verify that API and Worker use the same Postgres and encryption-key environment group after every redeploy.
+- Keep a single active Worker instance unless a database-backed leader lease is added and tested.
+- Exercise stop, restart and database restore while in Paper mode. Never clear the ledger or delete the database to recover from an application error.
+- Keep LIVE_TRADING_FEATURE_ENABLED=false throughout initial deployment, Paper smoke testing and the observation period.
+- Live monitoring must continue even when automatic execution is off. A stale risk-monitor heartbeat blocks new Live transactions. Do not manually clear a stale operation lock; reconcile its signed transaction hash on Base first.
+
+## Live pilot controls (not an activation procedure)
+
+The code includes an explicit 15-minute owner arm lease, an independent server kill switch, separate automation control, configured gas caps (zero by default), same-wallet transaction lock, persist-before-broadcast transaction hash and read-only Base transaction reconciliation.
+
+Those controls do not establish production readiness. Do not enable the server flag, configure nonzero gas caps or use a funded wallet until the optional Live pilot has passed independent token/contract/security review, a Base finality policy review, hosted restart/reconciliation exercises and separate owner approval.
