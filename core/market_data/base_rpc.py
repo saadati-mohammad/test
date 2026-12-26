@@ -171,6 +171,12 @@ class BaseV3RpcProvider:
         except ValueError as exc:
             raise BaseRpcError("block timestamp is invalid") from exc
 
+        now_ms = int(self._clock_ms())
+        if block_timestamp_ms > now_ms + self.max_clock_skew_ms:
+            raise BaseRpcError("Base block timestamp is too far in the future")
+        if block_timestamp_ms <= 0:
+            raise BaseRpcError("Base block timestamp must be positive")
+
         pool = self.pool_address
         token0_raw, token1_raw, slot0_raw, liquidity_raw = await asyncio.gather(
             self._eth_call(pool, "0x0dfe1681", block_tag),
@@ -226,12 +232,6 @@ class BaseV3RpcProvider:
             else:
                 price = Decimal(1) / token1_per_token0
             quote_reserve = Decimal(quote_balance) / (Decimal(10) ** quote_decimals)
-
-        now_ms = int(self._clock_ms())
-        if block_timestamp_ms > now_ms + self.max_clock_skew_ms:
-            raise BaseRpcError("Base block timestamp is too far in the future")
-        if block_timestamp_ms <= 0:
-            raise BaseRpcError("Base block timestamp must be positive")
 
         return BaseV3PoolSnapshot(
             chain_id=BASE_CHAIN_ID,

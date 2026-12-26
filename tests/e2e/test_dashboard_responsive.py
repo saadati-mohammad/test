@@ -241,8 +241,12 @@ def test_operator_journey_security_and_responsive_layout(
 def test_health_endpoints_and_bootstrap_status(app_server: str) -> None:
     with urllib.request.urlopen(f"{app_server}/healthz", timeout=5) as response:
         assert response.status == 200
-    with urllib.request.urlopen(f"{app_server}/readyz", timeout=5) as response:
-        assert response.status == 503
+    try:
+        with urllib.request.urlopen(f"{app_server}/readyz", timeout=5) as response:
+            readiness_status = response.status
+    except urllib.error.HTTPError as error:
+        readiness_status = error.code
+    assert readiness_status == 503
     with urllib.request.urlopen(f"{app_server}/api/auth/status", timeout=5) as response:
         body = response.read().decode("utf-8")
         assert '"setup_required":false' in body

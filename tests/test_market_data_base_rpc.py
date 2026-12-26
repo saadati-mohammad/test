@@ -97,7 +97,8 @@ def test_base_rpc_rejects_pair_mismatch() -> None:
         elif body["method"] == "eth_getBlockByNumber":
             result = {"timestamp": hex(TIMESTAMP)}
         elif body["params"][0]["data"][:10] == "0x0dfe1681":
-            result = "0x" + address_word(USDC)
+            other_token = "0x0000000000000000000000000000000000000099"
+            result = "0x" + address_word(other_token)
         elif body["params"][0]["data"][:10] == "0xd21220a7":
             result = "0x" + address_word(BASE)
         else:

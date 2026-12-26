@@ -54,6 +54,7 @@ def hash_password(password: str, *, salt: bytes | None = None) -> str:
         n=2**15,
         r=8,
         p=1,
+        maxmem=128 * 1024 * 1024,
         dklen=32,
     )
     return "scrypt$32768$8$1$" + base64.urlsafe_b64encode(used_salt + digest).decode("ascii")
@@ -69,7 +70,13 @@ def verify_password(password: str, encoded: str) -> bool:
         if len(salt) != 16 or len(expected) != 32:
             return False
         actual = hashlib.scrypt(
-            password.encode("utf-8"), salt=salt, n=2**15, r=8, p=1, dklen=32
+            password.encode("utf-8"),
+            salt=salt,
+            n=2**15,
+            r=8,
+            p=1,
+            maxmem=128 * 1024 * 1024,
+            dklen=32
         )
         return hmac.compare_digest(actual, expected)
     except (ValueError, TypeError):

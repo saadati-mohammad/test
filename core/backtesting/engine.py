@@ -257,15 +257,15 @@ class BacktestEngine:
             )
             if actual != identity:
                 raise BacktestInputError("all backtest candles must belong to one pool and interval")
+            if str(candle.candle_id) in seen:
+                raise BacktestInputError("duplicate candle IDs are not allowed")
+            seen.add(str(candle.candle_id))
             if prior_bucket is not None:
                 if candle.bucket_start_ms <= prior_bucket:
                     raise BacktestInputError("backtest candles must be strictly chronological")
                 if candle.bucket_start_ms - prior_bucket != first.interval_seconds * 1000:
                     raise BacktestInputError("backtest history contains a missing or irregular candle interval")
             prior_bucket = candle.bucket_start_ms
-            if str(candle.candle_id) in seen:
-                raise BacktestInputError("duplicate candle IDs are not allowed")
-            seen.add(str(candle.candle_id))
             close_at = candle.bucket_start_ms + candle.interval_seconds * 1000
             if candle.fetched_at_ms < close_at:
                 raise BacktestInputError("candle cannot be fetched before its own bucket closes")
@@ -378,7 +378,7 @@ class BacktestEngine:
             variance = math.fsum((value - mean) ** 2 for value in returns) / (len(returns) - 1)
             deviation = math.sqrt(variance)
             if deviation > 0:
-                value = mean / deviation * math.sqrt(525_600)
+                value = mean / deviation * math.sqrt(cfg.annualization_periods)
                 sharpe = value if math.isfinite(value) else None
 
         params_json = json.dumps(
