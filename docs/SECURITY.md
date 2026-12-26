@@ -63,3 +63,8 @@ Never run real-money tests as part of CI. Use forked-chain/contract mocks for ex
 - Baseline Momentum remains the only strategy accepted by Live.
 - The Range Mean-Reversion research prototype is selectable only in Paper settings and Backtest/Walk-forward. RuntimeSettings validation and LiveTradeService both reject an experimental strategy in Live mode.
 - Strategy selection does not authorize an order. Paper proposals still pass through the Rust Risk Engine; strategy code has no signer or broadcast capability.
+
+
+## Login throttling behind the Vercel API proxy
+
+The current login throttle is an in-memory per-`request.client.host` deque. In the split deployment, requests reach Render from Vercel's proxy infrastructure, so the remote peer address is not a reliable end-user key; multiple API instances would also have independent counters. Do not treat this as a robust internet-facing brute-force control. Before public exposure, implement a shared, atomic rate limit keyed at minimum by normalized username and a trusted client-origin identity, with alerting and lockout/backoff policy. Do not trust a browser-supplied forwarding header unless the API can authenticate that it came through the trusted proxy.

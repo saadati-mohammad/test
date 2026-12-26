@@ -230,6 +230,6 @@ def compute_ohlcv_features(
         observation_id=latest.candle_id,
         created_at_ms=latest_close_ms,
         feature_set="base-spot-ohlcv",
-        feature_version="1.0.0",
+        feature_version="1.1.0",
         values=values,
     )

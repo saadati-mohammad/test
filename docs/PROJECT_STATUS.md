@@ -88,3 +88,6 @@ Do not approve paid upgrades, attach a payment method, add a paid API/RPC, fund 
 
 - Phase 16 research foundation has a versioned strategy registry, a deterministic market-regime classifier and a fixed-parameter Range Mean-Reversion prototype. This is not an ML system, not an optimized strategy and not evidence of profitability. Full Phase 16 remains deferred behind out-of-sample and hosted Paper gates.
 - Base active quote liquidity is a V3 virtual-reserve estimate capped by quote-token balance, not an executable-depth guarantee. Historical backtesting still lacks a per-candle V3 liquidity/depth feed.
+
+- Strategy selection now requires Automation off and a verified flat Paper ledger; signal events persist strategy/version/parameter hash and feature/candle provenance. The feature schema emitting RSI and close z-score is versioned as 1.1.0.
+- Public deployment remains blocked by the in-memory login rate limiter using request.client.host. Behind the Vercel-to-Render proxy this host identifies the proxy egress, not an authenticated end-user identity; multi-instance deployments also do not share the limiter. Use a shared identity-aware limit before public exposure.

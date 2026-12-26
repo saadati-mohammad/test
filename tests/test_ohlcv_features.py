@@ -56,6 +56,7 @@ def test_features_use_only_closed_candles_and_are_deterministic() -> None:
     assert first == second
     assert first.observation_id == data[-1].candle_id
     assert first.created_at_ms == as_of
+    assert first.feature_version == "1.1.0"
     assert first.values["momentum"] > 0
     assert first.values["volume_ratio"] == pytest.approx(1.5)
     assert 0.0 <= first.values["rsi"] <= 100.0

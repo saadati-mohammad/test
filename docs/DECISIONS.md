@@ -90,3 +90,13 @@ Keep the minimal V1 contract available for compatibility, but use V2 for full MV
 - Range Mean-Reversion `0.1.0-research` is a fixed-parameter, long/flat prototype using a hand-written range regime, simple-window RSI and slow-window close z-score. It is intended for comparison and research only.
 - RuntimeSettings rejects Range Mean-Reversion in Live mode; the LiveTradeService independently rejects any strategy other than Baseline Momentum. No strategy selector can bypass the Rust Risk Engine.
 - The prototype is not a profitability claim. It remains provisional until independent out-of-sample results, realistic DEX execution-cost/liquidity modelling and the full hosted Paper evaluation pass.
+
+
+## ADR-012: Strategy changes require an idle, flat Paper account
+**Status:** Implemented in review branch.
+
+- The Paper account is a shared ledger. Mixing open positions across strategies would allow a new strategy to manage or close inventory opened by a different strategy.
+- The API rejects a strategy change while Worker automation is enabled.
+- Before a change, the API replays the complete Paper ledger and requires the position quantity to equal zero. A ledger integrity/replay error blocks the change.
+- Every generated signal event records the strategy ID/version, parameter hash, feature snapshot ID and source candle ID. This is provenance, not proof of edge or profitability.
+- The strategy change does not change RuntimeSettings in Live. Only Baseline Momentum is eligible for Live; the Live service checks this separately.

@@ -81,3 +81,10 @@
 - Paper Worker and Backtest/Walk-forward dispatch through the explicit strategy ID. Dashboard exposes Paper strategy selection and a separate Backtest/Walk-forward selector; reports show strategy version and parameter hash.
 - RuntimeSettings and LiveTradeService independently reject non-baseline strategy IDs in Live. No research strategy can bypass Rust Risk Engine.
 - This is a research prototype only. No parameter optimization, ML model, final holdout or 30-day Paper evaluation is claimed. Phase 16 remains open.
+
+ 
+## 2026-12-26 — Strategy switch safety and feature provenance
+- Strategy changes now require Paper automation to be stopped and the shared Paper ledger to replay cleanly with zero open position. Ledger integrity failures fail closed.
+- Signal events record strategy ID/version, parameter hash, feature snapshot ID and source candle ID for auditability.
+- Feature schema version was bumped from 1.0.0 to 1.1.0 for RSI and close z-score; added an assertion in the feature pipeline tests.
+- Public deployment remains blocked on a shared identity-aware login rate limiter because the current per-request.client.host in-memory throttle is not valid behind a multi-user reverse proxy/multi-instance API.

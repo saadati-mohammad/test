@@ -6,7 +6,7 @@ Feature computation accepts a chronological sequence of immutable Base OHLCV can
 
 All signals use closed candles only. A strategy receives a `FeatureSnapshot` and matching latest candle, and returns a versioned `Signal`. Strategy code does not know about wallets, DEX execution, risk-engine approval, order sizing or order submission.
 
-## Feature set 1.1
+## Feature schema 1.1.0
 
 - One-candle return and configurable lookback momentum.
 - Fast and slow simple moving averages and their relative spread.
@@ -43,7 +43,7 @@ This is an experimental, long/flat strategy available only for Paper and histori
 - Exit is emitted only for an existing position when z-score reaches at least +0.25, RSI reaches at least 55, or regime becomes trending-down/high-volatility.
 - Otherwise it emits HOLD with the regime and relevant feature values in its rationale.
 
-Its parameters are currently fixed and versioned in code; they are not yet a user-tuned optimization surface. The strategy is selectable in Paper settings and in Backtest/Walk-forward requests. It is deliberately rejected by RuntimeSettings in Live mode and checked again by the Live service immediately before any Live operation. Baseline Momentum remains the only Live-eligible strategy.
+Its parameters are currently fixed and versioned in code; they are not yet a user-tuned optimization surface. The strategy is selectable in Paper settings and in Backtest/Walk-forward requests. Because both strategies share one Paper ledger, changing the selected strategy is allowed only after Automation is stopped and the Paper account is flat; the API replays the ledger before accepting that change. It is deliberately rejected by RuntimeSettings in Live mode and checked again by the Live service immediately before any Live operation. Baseline Momentum remains the only Live-eligible strategy.
 
 ## Backtest and Paper integration
 

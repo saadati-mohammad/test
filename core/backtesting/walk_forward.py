@@ -1,4 +1,4 @@
-"""Expanding-window out-of-sample evaluation for the fixed baseline strategy."""
+"""Expanding-window out-of-sample evaluation for the selected fixed strategy."""
 
 from __future__ import annotations
 
