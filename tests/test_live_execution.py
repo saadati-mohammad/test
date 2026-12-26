@@ -195,7 +195,7 @@ def test_stale_pre_sign_claim_can_be_reconciled_as_aborted(tmp_path) -> None:
 
 
 
-def test_live_worker_reuses_valid_pending_quote_until_operator_approves(tmp_path, monkeypatch) -> None:
+def test_live_worker_reuses_pending_quote_until_operator_approves(tmp_path, monkeypatch) -> None:
     from core.runtime_store import RuntimeStore
     now = time.time_ns() // 1_000_000
     store = RuntimeStore(f"sqlite:///{tmp_path / 'worker-pending.sqlite3'}")
