@@ -197,8 +197,6 @@ def test_stale_pre_sign_claim_can_be_reconciled_as_aborted(tmp_path) -> None:
 
 def test_live_worker_reuses_valid_pending_quote_until_operator_approves(tmp_path, monkeypatch) -> None:
     from core.runtime_store import RuntimeStore
-    from core.contracts.v1 import RiskCheckResponseV2
-
     now = time.time_ns() // 1_000_000
     store = RuntimeStore(f"sqlite:///{tmp_path / 'worker-pending.sqlite3'}")
     pending = {
@@ -232,4 +230,76 @@ def test_live_worker_reuses_valid_pending_quote_until_operator_approves(tmp_path
         "quote_id": "worker-quote-stable",
     }
     assert store.get_setting("pending_live_quote:worker")["quote_id"] == "worker-quote-stable"
+    store.close()
+
+
+
+def test_reconciled_approval_refreshes_pending_allowance_flag(tmp_path, monkeypatch) -> None:
+    from core.runtime_store import RuntimeStore
+
+    now = time.time_ns() // 1_000_000
+    store = RuntimeStore(f"sqlite:///{tmp_path / 'approval-refresh.sqlite3'}")
+    store.put_secret("BASE_RPC_URL", "encrypted-rpc", now)
+    quote_id = "approval-quote-123456"
+    operation_id = f"approval:{quote_id}"
+    tx_hash = "0x" + "d" * 64
+    wallet = "0x0000000000000000000000000000000000000001"
+    token = "0x0000000000000000000000000000000000000002"
+    router = "0x0000000000000000000000000000000000000003"
+    assert store.claim_live_execution(
+        operation_id=operation_id,
+        quote_id=quote_id,
+        owner="operator",
+        wallet_address=wallet,
+        operation="approval",
+        created_at_ms=now,
+    )
+    store.update_live_execution(
+        operation_id=operation_id,
+        state="broadcast_pending",
+        transaction_hash=tx_hash,
+        updated_at_ms=now + 1,
+    )
+    store.update_live_execution(
+        operation_id=operation_id,
+        state="submitted",
+        transaction_hash=tx_hash,
+        updated_at_ms=now + 2,
+    )
+    pending = {
+        "quote_id": quote_id,
+        "expires_at_ms": now + 45_000,
+        "allowance_sufficient": False,
+        "quote": {"token_in": token, "amount_in_raw": 100},
+    }
+    store.put_setting("pending_live_quote:operator", pending, now)
+    service = LiveTradeService(
+        store,
+        _FakeVault(),
+        RuntimeSettings(router_address=router),
+    )
+    monkeypatch.setattr(
+        LiveTradeService,
+        "_read_transaction_status",
+        staticmethod(lambda rpc, tx: {
+            "status": "confirmed",
+            "block_number": 100,
+            "confirmations": 12,
+            "gas_used": 21_000,
+            "effective_gas_price_wei": 1,
+        }),
+    )
+    monkeypatch.setattr(
+        LiveTradeService,
+        "_read_token_allowance",
+        staticmethod(lambda rpc, token_address, wallet_address, spender: 100),
+    )
+
+    result = asyncio.run(service.reconcile_operation(
+        operation_id=operation_id, owner="operator"
+    ))
+    assert result["status"] == "confirmed"
+    refreshed = store.get_setting("pending_live_quote:operator")
+    assert refreshed["allowance_sufficient"] is True
+    assert refreshed["approval_transaction_hash"] == tx_hash
     store.close()

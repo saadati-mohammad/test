@@ -693,6 +693,40 @@ class LiveTradeService:
             "effective_gas_price_wei": int(receipt.get("effectiveGasPrice", 0)),
         }
 
+    @staticmethod
+    def _read_token_allowance(
+        rpc_url: str,
+        token_address: str,
+        wallet_address: str,
+        spender_address: str,
+    ) -> int:
+        web3 = Web3(HTTPProvider(rpc_url, request_kwargs={"timeout": 12}))
+        try:
+            if not web3.is_connected() or int(web3.eth.chain_id) != 8453:
+                raise LiveTradeServiceError("Allowance RPC is not connected to Base mainnet")
+            contract = web3.eth.contract(
+                address=Web3.to_checksum_address(token_address),
+                abi=[{
+                    "type": "function",
+                    "name": "allowance",
+                    "stateMutability": "view",
+                    "inputs": [
+                        {"name": "owner", "type": "address"},
+                        {"name": "spender", "type": "address"},
+                    ],
+                    "outputs": [{"name": "", "type": "uint256"}],
+                }],
+            )
+            return int(contract.functions.allowance(
+                Web3.to_checksum_address(wallet_address),
+                Web3.to_checksum_address(spender_address),
+            ).call())
+        finally:
+            provider = getattr(web3, "provider", None)
+            disconnect = getattr(provider, "disconnect", None)
+            if callable(disconnect):
+                disconnect()
+
     async def reconcile_operation(
         self, *, operation_id: str, owner: str
     ) -> dict[str, Any]:
@@ -744,6 +778,31 @@ class LiveTradeService:
                 transaction_hash=str(transaction_hash),
                 updated_at_ms=time.time_ns() // 1_000_000,
             )
+            if claim["operation"] == "approval" and result_status == "confirmed":
+                pending = self.store.get_setting(self._pending_key(str(claim["owner"])))
+                if (
+                    isinstance(pending, dict)
+                    and pending.get("quote_id") == claim["quote_id"]
+                    and pending.get("quote", {}).get("token_in")
+                    and self.settings.router_address
+                ):
+                    allowance = await asyncio.to_thread(
+                        self._read_token_allowance,
+                        rpc_url,
+                        str(pending["quote"]["token_in"]),
+                        str(claim["wallet_address"]),
+                        self.settings.router_address,
+                    )
+                    sufficient = allowance >= int(pending["quote"]["amount_in_raw"])
+                    pending["allowance_sufficient"] = sufficient
+                    pending["approval_transaction_hash"] = transaction_hash
+                    pending["approval_confirmations"] = chain_status["confirmations"]
+                    self.store.put_setting(
+                        self._pending_key(str(claim["owner"])),
+                        pending,
+                        time.time_ns() // 1_000_000,
+                    )
+                    chain_status["allowance_sufficient"] = sufficient
             self.store.insert_event(
                 event_id=secrets.token_hex(16),
                 event_type="live_transaction_reconciled",
@@ -766,9 +825,10 @@ class LiveTradeService:
     async def execute_automatic(
         self, *, signal_id: str, side: Side
     ) -> dict[str, Any]:
-        """One risk-checked worker order; durable broadcast event prevents retries."""
+        """One risk-checked worker order; keeps an operator-actionable quote stable."""
         self._require_armed(automatic=True)
-        existing = self.store.live_execution(f"signal:{signal_id}")
+        operation_id = f"signal:{signal_id}"
+        existing = self.store.live_execution(operation_id)
         if existing is not None and existing["state"] != "aborted":
             return {"status": "intent_unresolved_or_submitted", "retryable": False}
         if existing is None:
@@ -782,52 +842,76 @@ class LiveTradeService:
                     }
                 ):
                     return {"status": "intent_unresolved_or_submitted", "retryable": False}
-        executor = await asyncio.to_thread(self._load_executor)
-        try:
-            encrypted_rpc = self.store.get_secret("BASE_RPC_URL")
-            if not encrypted_rpc:
-                raise LiveTradeServiceError("Base RPC secret is missing")
-            snapshot = await self._snapshot(self.vault.decrypt(encrypted_rpc))
-            base_balance, quote_balance = await asyncio.gather(
-                asyncio.to_thread(executor.token_balance, self.settings.base_token_address),
-                asyncio.to_thread(executor.token_balance, self.settings.quote_token_address),
-            )
-            price = Decimal(snapshot.price_quote_per_base)
-            equity = Decimal(quote_balance) + Decimal(base_balance) * price
-            if side == "buy":
-                amount = min(
-                    self.settings.max_order_notional,
-                    equity * self.settings.max_order_fraction,
-                    Decimal(quote_balance),
-                )
-            else:
-                amount = min(
-                    Decimal(base_balance),
-                    self.settings.max_order_notional / price,
-                    equity * self.settings.max_order_fraction / price,
-                )
-            if amount <= 0:
-                return {"status": "no_capacity", "retryable": False}
-        finally:
-            await asyncio.to_thread(executor.close)
 
-        created = await self.create_quote(
-            owner="worker",
-            side=side,
-            amount=format(amount, "f"),
-            signal_id=signal_id,
-            automatic=True,
+        now = time.time_ns() // 1_000_000
+        pending = self.store.get_setting(self._pending_key("worker"))
+        reusable = (
+            isinstance(pending, dict)
+            and pending.get("signal_id") == signal_id
+            and pending.get("side") == side
+            and int(pending.get("expires_at_ms", 0)) > now
         )
-        if not created["risk_approved"]:
-            return {"status": "risk_rejected", "retryable": False}
-        if not created["allowance_sufficient"]:
-            return {"status": "allowance_required", "retryable": True}
+        if reusable:
+            quote_id = str(pending["quote_id"])
+            risk_approved = pending.get("risk_response", {}).get("approved") is True
+            allowance_sufficient = pending.get("allowance_sufficient") is True
+            if not risk_approved:
+                return {"status": "risk_rejected", "retryable": False, "quote_id": quote_id}
+            if not allowance_sufficient:
+                return {"status": "allowance_required", "retryable": True, "quote_id": quote_id}
+        else:
+            executor = await asyncio.to_thread(self._load_executor)
+            try:
+                encrypted_rpc = self.store.get_secret("BASE_RPC_URL")
+                if not encrypted_rpc:
+                    raise LiveTradeServiceError("Base RPC secret is missing")
+                snapshot = await self._snapshot(self.vault.decrypt(encrypted_rpc))
+                if snapshot.market_data_age_ms > min(self.settings.max_market_data_age_ms, 5_000):
+                    raise LiveTradeServiceError("Base market snapshot is too stale for Live execution")
+                base_balance, quote_balance = await asyncio.gather(
+                    asyncio.to_thread(executor.token_balance, self.settings.base_token_address),
+                    asyncio.to_thread(executor.token_balance, self.settings.quote_token_address),
+                )
+                price = Decimal(snapshot.price_quote_per_base)
+                if price <= 0:
+                    raise LiveTradeServiceError("Base spot price must be positive")
+                equity = Decimal(quote_balance) + Decimal(base_balance) * price
+                if side == "buy":
+                    amount = min(
+                        self.settings.max_order_notional,
+                        equity * self.settings.max_order_fraction,
+                        Decimal(quote_balance),
+                    )
+                else:
+                    amount = min(
+                        Decimal(base_balance),
+                        self.settings.max_order_notional / price,
+                        equity * self.settings.max_order_fraction / price,
+                    )
+                if amount <= 0:
+                    return {"status": "no_capacity", "retryable": False}
+            finally:
+                await asyncio.to_thread(executor.close)
+
+            created = await self.create_quote(
+                owner="worker",
+                side=side,
+                amount=format(amount, "f"),
+                signal_id=signal_id,
+                automatic=True,
+            )
+            quote_id = str(created["quote_id"])
+            if not created["risk_approved"]:
+                return {"status": "risk_rejected", "retryable": False, "quote_id": quote_id}
+            if not created["allowance_sufficient"]:
+                return {"status": "allowance_required", "retryable": True, "quote_id": quote_id}
+
         result = await self.execute_quote(
             owner="worker",
-            quote_id=created["quote_id"],
+            quote_id=quote_id,
             confirmation="",
             signal_id=signal_id,
             automatic=True,
-            idempotency_key=f"signal:{signal_id}",
+            idempotency_key=operation_id,
         )
         return {"status": "submitted", "retryable": False, **result}
