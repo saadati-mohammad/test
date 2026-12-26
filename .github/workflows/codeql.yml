@@ -84,7 +84,7 @@ jobs:
           dependencies = list(project["dependencies"])
           dependencies.extend(project.get("optional-dependencies", {}).get("dev", []))
           Path("/tmp/atlas-audit-requirements.txt").write_text(
-              "\\n".join(dependencies) + "\\n",
+              chr(10).join(dependencies) + chr(10),
               encoding="utf-8",
           )
           PY
