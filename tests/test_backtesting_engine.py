@@ -243,3 +243,16 @@ def test_out_of_sample_report_bounds_and_benchmark_start_at_test_window() -> Non
     expected_benchmark = engine._buy_and_hold_return(candles[start_index], candles[-1])
     assert report.metrics.buy_and_hold_return_fraction == expected_benchmark
     assert all(fill.executed_at_ms >= report.start_at_ms for fill in report.fills)
+
+
+
+def test_backtest_reports_selected_research_strategy_version() -> None:
+    settings = RuntimeSettings(strategy_id="range-mean-reversion")
+    engine = BacktestEngine.from_runtime_settings(
+        settings,
+        pool_liquidity_quote_assumption=Decimal("1000000"),
+    )
+    report = engine.run(history())
+    assert report.strategy_id == "range-mean-reversion"
+    assert report.strategy_version == "0.1.0-research"
+    assert report.config["strategy_id"] == "range-mean-reversion"

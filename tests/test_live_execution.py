@@ -558,3 +558,12 @@ def test_base_rpc_reconciliation_requires_finalized_head_and_canonical_hash(
         "https://base-rpc.example.invalid", "0x" + "aa" * 32
     )
     assert reorged["status"] == "reorg_detected_unresolved"
+
+
+
+def test_runtime_settings_reject_experimental_strategy_in_live_mode() -> None:
+    with pytest.raises(ValueError, match="only baseline-momentum"):
+        RuntimeSettings(
+            trading_mode="live",
+            strategy_id="range-mean-reversion",
+        )
