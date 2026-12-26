@@ -138,7 +138,12 @@ def read_verified_export(path: str | Path) -> dict[str, Any]:
     account = document["account"]
     events = document["events"]
     state = document["ledger_state"]
-    if not isinstance(account, dict) or not isinstance(events, list) or not events:
+    if (
+        not isinstance(account, dict)
+        or not isinstance(events, list)
+        or not events
+        or any(not isinstance(event, dict) for event in events)
+    ):
         raise ValueError("Paper ledger export account or events are invalid")
     if not isinstance(state, dict):
         raise ValueError("Paper ledger export state manifest is invalid")

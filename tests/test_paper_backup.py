@@ -2,8 +2,6 @@ from __future__ import annotations
 
 import json
 import stat
-from decimal import Decimal
-
 import pytest
 
 from core.paper.backup import (
@@ -12,7 +10,7 @@ from core.paper.backup import (
     restore_paper_ledger,
 )
 from core.paper.ledger import PaperLedger
-from core.runtime_store import RuntimeStore
+from core.runtime_store import RuntimeStore, RuntimeStoreError
 
 
 def _source_store(tmp_path):
@@ -97,7 +95,7 @@ def test_restore_refuses_existing_account_without_mutating_it(tmp_path) -> None:
             account_id="paper-backup-account",
         )
         before = target.paper_events("paper-backup-account")
-        with pytest.raises(Exception, match="already exists"):
+        with pytest.raises(RuntimeStoreError, match="already exists"):
             restore_paper_ledger(target, input_path=backup_path)
         assert target.paper_events("paper-backup-account") == before
     finally:
