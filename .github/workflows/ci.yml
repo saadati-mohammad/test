@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, production-ready]
   pull_request:
 
 permissions:
@@ -20,9 +20,22 @@ jobs:
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -e ".[dev]"
       - run: ruff check .
-      - run: mypy core
+      - run: mypy core apps
       - run: python -m playwright install --with-deps chromium
-      - run: pytest
+      - name: Run unit and browser E2E tests
+        env:
+          APP_ENV: development
+          LIVE_TRADING_FEATURE_ENABLED: "false"
+          RUN_WORKER: "false"
+        run: pytest
+      - name: Upload responsive browser screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: atlas-playwright-screenshots
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
 
   rust:
     runs-on: ubuntu-latest
@@ -33,3 +46,17 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
       - run: cargo build --release -p risk-engine
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Validate production image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: false
+          load: true
+          tags: atlas-crypto-agent:ci

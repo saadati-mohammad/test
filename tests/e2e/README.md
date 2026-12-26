@@ -1,16 +1,13 @@
-# Browser end-to-end tests
+# Browser E2E
 
-Use Playwright for real user journeys, not just component implementation details.
+The end-to-end suite starts the real FastAPI app against an isolated temporary SQLite database, launches Chromium, creates the first operator account, persists runtime settings and a demo RPC credential, checks CSRF and Live gating, drives operator controls, and inspects layout overflow at 11 viewport widths from 320px to 1920px. Screenshots are written to `test-results/` and uploaded as a CI artifact; they are never committed.
 
-When the dashboard is implemented, add tests here for:
+Run locally:
 
-1. Initial page load, navigation, empty/loading/error states, and responsive layouts.
-2. Dashboard values and timestamps matching the API response.
-3. Pause/resume/stop controls, including authorization and confirmation behavior.
-4. Visible fail-safe state when the API is unavailable or market data is stale.
-5. Accessibility basics: semantic roles, keyboard navigation, and focus visibility.
-6. No accidental exposure of secrets, private configuration, or live-trading controls.
+```bash
+python -m pip install -e ".[dev]"
+python -m playwright install chromium
+pytest tests/e2e -v
+```
 
-Run against local development with an explicit `BASE_URL`, then against the deployed staging URL. Production checks must be read-only and must never submit a trade or mutate account state. Capture screenshots, traces, console errors, failed requests, and browser versions as CI artifacts where appropriate.
-
-Do not create a fake dashboard merely to make the smoke test pass. The root-level Playwright test currently verifies only that the pinned browser toolchain launches correctly.
+The test-only bootstrap token and RPC URL are dummy values. No funded wallet, private key, real transaction, or external RPC request is used.
