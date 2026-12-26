@@ -394,6 +394,7 @@ class LiveTradeService:
             )
 
             def on_signed(tx_hash: str) -> None:
+                self._require_armed()
                 self.store.update_live_execution(
                     operation_id=operation_id,
                     state="broadcast_pending",
@@ -564,6 +565,7 @@ class LiveTradeService:
             )
 
             def on_signed(tx_hash: str) -> None:
+                self._require_armed(automatic=automatic)
                 self.store.update_live_execution(
                     operation_id=operation_id,
                     state="broadcast_pending",
