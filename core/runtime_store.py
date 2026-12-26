@@ -52,6 +52,7 @@ class RuntimeStore:
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA foreign_keys = ON")
             conn.execute("PRAGMA busy_timeout = 8000")
+            conn.execute("PRAGMA journal_mode = WAL")
             try:
                 conn.execute("BEGIN IMMEDIATE")
                 yield conn

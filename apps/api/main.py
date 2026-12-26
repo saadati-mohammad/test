@@ -9,6 +9,7 @@ import os
 import secrets
 import time
 from collections import defaultdict, deque
+from decimal import Decimal
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
@@ -68,6 +69,16 @@ class ControlRequest(BaseModel):
 
 class BacktestRequest(BaseModel):
     limit: int = Field(default=1000, ge=40, le=10000)
+
+
+class LiveQuoteRequest(BaseModel):
+    side: Literal["buy", "sell"]
+    amount: Decimal = Field(gt=0, max_digits=30)
+
+
+class LiveActionRequest(BaseModel):
+    quote_id: str = Field(min_length=12, max_length=128)
+    confirmation: str | None = Field(default=None, max_length=80)
 
 
 def _now_ms() -> int:
@@ -524,6 +535,111 @@ def create_app(
                 "risk_paused": current_store.get_setting("risk_paused") is True,
             },
         }
+
+    @app.get("/api/live/pending")
+    async def live_pending(request: Request) -> dict[str, Any]:
+        authenticate(request)
+        current_store = get_store(request)
+        operator = str(request.state.operator)
+        pending = current_store.get_setting("pending_live_quote:" + operator[:80])
+        worker_pending = current_store.get_setting("pending_live_quote:worker")
+
+        def public_quote(value: Any) -> dict[str, Any] | None:
+            if not isinstance(value, dict):
+                return None
+            quote = value.get("quote", {})
+            response_value = value.get("risk_response", {})
+            return {
+                "quote_id": value.get("quote_id"),
+                "side": value.get("side"),
+                "amount_in": quote.get("amount_in"),
+                "token_in": quote.get("token_in"),
+                "expected_amount_out": quote.get("expected_amount_out"),
+                "token_out": quote.get("token_out"),
+                "minimum_amount_out": quote.get("minimum_amount_out"),
+                "wallet_address": quote.get("wallet_address"),
+                "expires_at_ms": value.get("expires_at_ms"),
+                "risk_approved": response_value.get("approved") is True,
+                "risk_reason": response_value.get("reject_reason"),
+                "allowance_sufficient": value.get("allowance_sufficient") is True,
+                "approval_transaction_hash": value.get("approval_transaction_hash"),
+            }
+
+        return {
+            "mode": _safe_settings(current_store).trading_mode,
+            "operator_quote": public_quote(pending),
+            "worker_quote": public_quote(worker_pending),
+        }
+
+    @app.post("/api/live/quote")
+    async def live_quote(payload: LiveQuoteRequest, request: Request) -> dict[str, Any]:
+        authenticate_mutation(request)
+        current_store = get_store(request)
+        settings = _safe_settings(current_store)
+        from core.execution.live_service import LiveTradeService
+
+        service = LiveTradeService(current_store, request.app.state.vault, settings)
+        try:
+            return await service.create_quote(
+                owner=str(request.state.operator),
+                side=payload.side,
+                amount=format(payload.amount, "f"),
+            )
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @app.post("/api/live/approve")
+    async def live_approve(payload: LiveActionRequest, request: Request) -> dict[str, Any]:
+        authenticate_mutation(request)
+        if payload.confirmation != "APPROVE EXACT TOKEN ALLOWANCE":
+            raise HTTPException(status_code=422, detail="عبارت تأیید Allowance صحیح نیست.")
+        current_store = get_store(request)
+        from core.execution.live_service import LiveTradeService
+
+        service = LiveTradeService(
+            current_store, request.app.state.vault, _safe_settings(current_store)
+        )
+        try:
+            return await service.approve_exact(
+                owner=str(request.state.operator),
+                quote_id=payload.quote_id,
+            )
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @app.post("/api/live/approve-worker")
+    async def live_approve_worker(payload: LiveActionRequest, request: Request) -> dict[str, Any]:
+        authenticate_mutation(request)
+        if payload.confirmation != "APPROVE EXACT TOKEN ALLOWANCE":
+            raise HTTPException(status_code=422, detail="عبارت تأیید Allowance صحیح نیست.")
+        current_store = get_store(request)
+        from core.execution.live_service import LiveTradeService
+
+        service = LiveTradeService(
+            current_store, request.app.state.vault, _safe_settings(current_store)
+        )
+        try:
+            return await service.approve_exact(owner="worker", quote_id=payload.quote_id)
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @app.post("/api/live/execute")
+    async def live_execute(payload: LiveActionRequest, request: Request) -> dict[str, Any]:
+        authenticate_mutation(request)
+        current_store = get_store(request)
+        from core.execution.live_service import LiveTradeService
+
+        service = LiveTradeService(
+            current_store, request.app.state.vault, _safe_settings(current_store)
+        )
+        try:
+            return await service.execute_quote(
+                owner=str(request.state.operator),
+                quote_id=payload.quote_id,
+                confirmation=payload.confirmation or "",
+            )
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @app.get("/api/events")
     async def get_events(request: Request, limit: int = 100):
