@@ -263,7 +263,9 @@ async def _process_new_candle(
         from core.execution.live_service import LiveTradeService
 
         live_service = LiveTradeService(store, vault, settings)
-        live_base_balance, _live_quote_balance = await live_service.wallet_balances()
+        live_base_balance, _live_quote_balance = await live_service.wallet_balances(
+            mark_price=mark_price
+        )
         has_position = live_base_balance > 0
         state = None
         daily_loss = Decimal("0")
@@ -427,8 +429,6 @@ async def worker_cycle(store: RuntimeStore, vault: SecretVault) -> int:
     store.put_setting("worker_last_error", None, now)
     settings = _settings(store)
 
-    if not settings.automation_enabled:
-        return 15
     live_arm_expiry = store.get_setting("live_arm_expires_at_ms")
     if settings.trading_mode == "live" and (
         os.getenv("LIVE_TRADING_FEATURE_ENABLED", "false").lower() != "true"
@@ -438,6 +438,15 @@ async def worker_cycle(store: RuntimeStore, vault: SecretVault) -> int:
     ):
         _event(store, "live_execution_blocked", {"reason": "live_server_gate_not_armed"}, "critical")
         return max(30, settings.market_poll_interval_seconds)
+    if settings.trading_mode == "live":
+        from core.execution.live_service import LiveTradeService
+
+        monitor = LiveTradeService(store, vault, settings)
+        await monitor.monitor_live_risk()
+        if store.get_setting("risk_paused") is True:
+            return max(15, settings.market_poll_interval_seconds)
+    if not settings.automation_enabled:
+        return 15
     if settings.trading_mode == "live" and store.live_executions(1, unresolved_only=True):
         return max(15, settings.market_poll_interval_seconds)
     if not settings.pool_address or not settings.base_token_address:

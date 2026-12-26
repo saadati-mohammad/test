@@ -325,6 +325,79 @@ class LiveTradeService:
         finally:
             await asyncio.to_thread(executor.close)
 
+    async def monitor_live_risk(self) -> dict[str, str | bool]:
+        """Refresh mark-to-market risk state; invalid market data never refreshes the lease."""
+        self._require_armed(require_risk_monitor=False)
+        executor = await asyncio.to_thread(self._load_executor)
+        try:
+            encrypted_rpc = self.store.get_secret("BASE_RPC_URL")
+            if not encrypted_rpc:
+                raise LiveTradeServiceError("Base RPC secret is missing for Live risk monitoring")
+            snapshot = await self._snapshot(self.vault.decrypt(encrypted_rpc))
+            freshness_limit = min(self.settings.max_market_data_age_ms, 5_000)
+            if snapshot.market_data_age_ms > freshness_limit:
+                raise LiveTradeServiceError("Live risk monitor market snapshot is stale")
+            if snapshot.chain_id != 8453:
+                raise LiveTradeServiceError("Live risk monitor received a non-Base snapshot")
+            base_balance, quote_balance = await asyncio.gather(
+                asyncio.to_thread(executor.token_balance, self.settings.base_token_address),
+                asyncio.to_thread(executor.token_balance, self.settings.quote_token_address),
+            )
+            base_value = Decimal(base_balance)
+            quote_value = Decimal(quote_balance)
+            price = Decimal(snapshot.price_quote_per_base)
+            if not price.is_finite() or price <= 0:
+                raise LiveTradeServiceError("Live risk monitor received an invalid spot price")
+            equity = quote_value + base_value * price
+            now = time.time_ns() // 1_000_000
+            daily_loss, drawdown = self._update_live_risk_state(
+                wallet_address=executor.account.address,
+                equity=equity,
+                now_ms=now,
+            )
+            breached = (
+                daily_loss >= self.settings.max_daily_loss
+                or drawdown >= self.settings.max_drawdown_fraction
+            )
+            if breached and self.store.get_setting("risk_paused") is not True:
+                self.store.put_setting("risk_paused", True, now)
+                self.store.insert_event(
+                    event_id=secrets.token_hex(16),
+                    event_type="live_risk_limit_breached",
+                    severity="critical",
+                    occurred_at_ms=now,
+                    payload={
+                        "wallet_address": executor.account.address,
+                        "equity_quote": str(equity),
+                        "daily_loss_quote": str(daily_loss),
+                        "drawdown_fraction": str(drawdown),
+                        "max_daily_loss_quote": str(self.settings.max_daily_loss),
+                        "max_drawdown_fraction": str(self.settings.max_drawdown_fraction),
+                        "market_data_age_ms": int(snapshot.market_data_age_ms),
+                    },
+                )
+            self.store.put_setting(
+                "live_risk_monitor_last_status",
+                {
+                    "wallet_address": executor.account.address,
+                    "equity_quote": str(equity),
+                    "daily_loss_quote": str(daily_loss),
+                    "drawdown_fraction": str(drawdown),
+                    "market_data_age_ms": int(snapshot.market_data_age_ms),
+                    "risk_paused": self.store.get_setting("risk_paused") is True,
+                },
+                now,
+            )
+            return {
+                "wallet_address": executor.account.address,
+                "equity_quote": str(equity),
+                "daily_loss_quote": str(daily_loss),
+                "drawdown_fraction": str(drawdown),
+                "risk_paused": self.store.get_setting("risk_paused") is True,
+            }
+        finally:
+            await asyncio.to_thread(executor.close)
+
     async def wallet_balances(
         self,
         *,

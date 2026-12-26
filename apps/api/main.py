@@ -552,12 +552,9 @@ def create_app(
             try:
                 from core.execution.live_service import LiveTradeService
 
-                executor = await asyncio.to_thread(
-                    LiveTradeService(
-                        current_store, request.app.state.vault, settings
-                    )._load_executor
-                )
-                await asyncio.to_thread(executor.close)
+                await LiveTradeService(
+                    current_store, request.app.state.vault, settings
+                ).initialize_live_risk_baseline()
             except Exception as exc:
                 current_store.put_setting("live_armed", False, armed_at)
                 current_store.put_setting("live_arm_expires_at_ms", 0, armed_at)

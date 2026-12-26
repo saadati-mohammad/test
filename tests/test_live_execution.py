@@ -21,6 +21,7 @@ def build_service(*, expires_at_ms: int, automation_enabled: bool = False):
     store = SettingsStore({
         "live_armed": True,
         "live_arm_expires_at_ms": expires_at_ms,
+        "live_risk_monitor_heartbeat_ms": time.time_ns() // 1_000_000,
     })
     settings = RuntimeSettings(
         trading_mode="live",
@@ -210,6 +211,9 @@ def test_live_worker_reuses_pending_quote_until_operator_approves(tmp_path, monk
         "quote": {"amount_in": "10"},
     }
     store.put_setting("pending_live_quote:worker", pending, now)
+    store.put_setting("live_armed", True, now)
+    store.put_setting("live_arm_expires_at_ms", now + 60_000, now)
+    store.put_setting("live_risk_monitor_heartbeat_ms", now, now)
     service = LiveTradeService(store, _FakeVault(), RuntimeSettings(
         trading_mode="live",
         automation_enabled=True,
@@ -304,4 +308,46 @@ def test_reconciled_approval_refreshes_pending_allowance_flag(tmp_path, monkeypa
     refreshed = store.get_setting("pending_live_quote:operator")
     assert refreshed["allowance_sufficient"] is True
     assert refreshed["approval_transaction_hash"] == tx_hash
+    store.close()
+
+
+
+def test_stale_live_risk_monitor_blocks_new_manual_transactions(monkeypatch) -> None:
+    monkeypatch.setenv("LIVE_TRADING_FEATURE_ENABLED", "true")
+    now = time.time_ns() // 1_000_000
+    service = build_service(expires_at_ms=now + 60_000)
+    service.store.values["live_risk_monitor_heartbeat_ms"] = now - 120_000
+
+    with pytest.raises(LiveTradeServiceError, match="risk monitor heartbeat is stale"):
+        service._require_armed()
+
+
+def test_worker_keeps_live_risk_monitor_running_with_automation_stopped(tmp_path, monkeypatch) -> None:
+    from apps.worker.runner import worker_cycle
+    from core.runtime_store import RuntimeStore
+    from core.execution.live_service import LiveTradeService
+
+    now = time.time_ns() // 1_000_000
+    store = RuntimeStore(f"sqlite:///{tmp_path / 'live-monitor-loop.sqlite3'}")
+    settings = RuntimeSettings(
+        trading_mode="live",
+        automation_enabled=False,
+        pool_address="0x0000000000000000000000000000000000000011",
+        base_token_address="0x0000000000000000000000000000000000000022",
+    )
+    store.put_setting("runtime_settings", settings.model_dump(mode="json"), now)
+    store.put_setting("live_armed", True, now)
+    store.put_setting("live_arm_expires_at_ms", now + 60_000, now)
+    monkeypatch.setenv("LIVE_TRADING_FEATURE_ENABLED", "true")
+    calls: list[str] = []
+
+    async def monitor(self):
+        calls.append("tick")
+        return {"risk_paused": False}
+
+    monkeypatch.setattr(LiveTradeService, "monitor_live_risk", monitor)
+    next_delay = asyncio.run(worker_cycle(store, _FakeVault()))
+
+    assert next_delay == 15
+    assert calls == ["tick"]
     store.close()
