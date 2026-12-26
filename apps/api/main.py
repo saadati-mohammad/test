@@ -483,12 +483,22 @@ def create_app(
                 raise HTTPException(status_code=409, detail="ابتدا RPC و کیف پول را در خزانه امن ثبت کنید.")
             if not settings.pool_address or not settings.base_token_address:
                 raise HTTPException(status_code=409, detail="ابتدا Pool و توکن‌ها را تنظیم کنید.")
-            if not settings.router_address or not settings.quoter_address:
-                raise HTTPException(status_code=409, detail="Router و Quoter باید پیکربندی شوند.")
-            if settings.live_max_fee_per_gas_gwei <= 0:
+            if not all((
+                settings.router_address,
+                settings.quoter_address,
+                settings.factory_address,
+            )):
                 raise HTTPException(
                     status_code=409,
-                    detail="حداکثر هزینه Gas را بر حسب Gwei تنظیم کنید؛ مقدار صفر Live را قفل می‌کند.",
+                    detail="Factory، Router و Quoter باید با آدرس‌های تأییدشده پیکربندی شوند.",
+                )
+            if (
+                settings.live_max_fee_per_gas_gwei <= 0
+                or settings.live_max_gas_cost_eth <= 0
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail="سقف Gwei و سقف کل هزینه تراکنش بر حسب ETH را تنظیم کنید؛ صفر Live را قفل می‌کند.",
                 )
             risk_path = Path(os.getenv("RISK_ENGINE_PATH", "./target/release/risk-engine"))
             if not risk_path.is_file() or not os.access(risk_path, os.X_OK):

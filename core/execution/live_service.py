@@ -72,12 +72,29 @@ class LiveTradeService:
         encrypted_key = self.store.get_secret("WALLET_PRIVATE_KEY")
         if not encrypted_rpc or not encrypted_key:
             raise LiveTradeServiceError("Wallet and RPC secrets must be configured")
-        if not self.settings.router_address or not self.settings.quoter_address:
-            raise LiveTradeServiceError("Router and Quoter addresses are not configured")
-        if self.settings.live_max_fee_per_gas_gwei <= 0:
-            raise LiveTradeServiceError("Owner must configure a positive maximum Live gas fee in Gwei")
+        if not all((
+            self.settings.router_address,
+            self.settings.quoter_address,
+            self.settings.factory_address,
+            self.settings.pool_address,
+            self.settings.base_token_address,
+            self.settings.quote_token_address,
+        )):
+            raise LiveTradeServiceError(
+                "Factory, Pool, token, Router and Quoter addresses must all be configured"
+            )
+        if (
+            self.settings.live_max_fee_per_gas_gwei <= 0
+            or self.settings.live_max_gas_cost_eth <= 0
+        ):
+            raise LiveTradeServiceError(
+                "Owner must configure positive per-gas and total transaction gas caps"
+            )
         max_fee_per_gas_wei = int(
             self.settings.live_max_fee_per_gas_gwei * Decimal("1000000000")
+        )
+        max_total_gas_cost_wei = int(
+            self.settings.live_max_gas_cost_eth * Decimal("1000000000000000000")
         )
         rpc_url = self.vault.decrypt(encrypted_rpc)
         private_key = self.vault.decrypt(encrypted_key)
@@ -86,9 +103,14 @@ class LiveTradeService:
             private_key=private_key,
             router_address=self.settings.router_address,
             quoter_address=self.settings.quoter_address,
+            factory_address=self.settings.factory_address,
+            pool_address=self.settings.pool_address,
+            base_token_address=self.settings.base_token_address,
+            quote_token_address=self.settings.quote_token_address,
             fee_tier=self.settings.uniswap_fee_tier,
             slippage_bps=int(self.settings.max_slippage_bps),
             max_fee_per_gas_wei=max_fee_per_gas_wei,
+            max_total_gas_cost_wei=max_total_gas_cost_wei,
             timeout_seconds=12.0,
         )
 
