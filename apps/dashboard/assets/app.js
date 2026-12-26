@@ -1,6 +1,6 @@
 const $=function(s,r){return (r||document).querySelector(s)};
 const $$=function(s,r){return Array.from((r||document).querySelectorAll(s))};
-let csrfToken="",dashboardData=null,refreshTimer=null;
+let csrfToken="",dashboardData=null,refreshTimer=null,currentLiveQuote=null,liveAction=null;
 const panelNames={overview:"نمای کلی",strategy:"بازار و استراتژی",backtest:"آزمایشگاه بک‌تست",settings:"پیکربندی",events:"دفتر رویدادها"};
 const number=function(v,max){return Number(v||0).toLocaleString("en-US",{maximumFractionDigits:max===undefined?2:max})};
 const money=function(v){return v===null||v===undefined?"—":number(v,2)+" USDC"};
@@ -102,6 +102,59 @@ function decimalFields(data,form){
  decimals.forEach(function(k){if(data[k]!==undefined)data[k]=String(data[k])});integers.forEach(function(k){if(data[k]!==undefined)data[k]=Number(data[k])});
  data.chain_id=8453;data.trading_mode=dashboardData.settings.trading_mode;data.automation_enabled=dashboardData.settings.automation_enabled;data.quote_currency="USDC";return data;
 }
+async function refreshLivePending(){
+ try{
+  const data=await api("/api/live/pending");
+  const live=data.mode==="live";
+  $("#liveExecutionControls").hidden=!live;
+  const quote=data.operator_quote;
+  if(quote){
+   currentLiveQuote=quote;
+   $("#liveQuoteResult").innerHTML=
+    '<div><small>خروجی مورد انتظار</small><b>'+escapeHtml(quote.expected_amount_out)+' '+escapeHtml(quote.token_out)+'</b></div>'+
+    '<div><small>حداقل خروجی</small><b>'+escapeHtml(quote.minimum_amount_out)+' '+escapeHtml(quote.token_out)+'</b></div>'+
+    '<div><small>مقدار ورودی</small><b>'+escapeHtml(quote.amount_in)+' '+escapeHtml(quote.token_in)+'</b></div>'+
+    '<div class="quote-status '+(quote.risk_approved?"good":"bad")+'">'+(quote.risk_approved?"Rust Risk: APPROVED":"Risk Rejected: "+escapeHtml(quote.risk_reason||"unknown"))+'</div>'+
+    '<div class="quote-expiry">Block '+number(quote.block_number,0)+' · Expires '+new Date(quote.expires_at_ms).toLocaleTimeString("fa-IR")+'</div>';
+   $("#liveApproveBtn").disabled=!quote.risk_approved||quote.allowance_sufficient;
+   $("#liveApproveBtn").textContent=quote.allowance_sufficient?"Allowance آماده است":"تأیید Allowance دقیق";
+   $("#liveExecuteBtn").disabled=!quote.risk_approved||!quote.allowance_sufficient;
+  }else{
+   currentLiveQuote=null;
+   $("#liveQuoteResult").textContent="ابتدا Quote معتبر دریافت کنید.";
+   $("#liveApproveBtn").disabled=true;$("#liveExecuteBtn").disabled=true;
+  }
+  const worker=data.worker_quote;
+  $("#workerPendingBlock").hidden=!(live&&worker&&!worker.allowance_sufficient&&worker.risk_approved);
+  if(worker){$("#workerPendingText").textContent=worker.side+" · "+worker.amount_in+" token input · expires "+new Date(worker.expires_at_ms).toLocaleTimeString("fa-IR")}
+ }catch(e){if(!String(e.message).includes("401"))showToast(e.message,true)}
+}
+function openLiveAction(mode){
+ liveAction=mode;$("#liveActionError").textContent="";$("#liveActionInput").value="";
+ if(mode==="approve"){
+  $("#liveActionTitle").textContent="تأیید Allowance دقیق";
+  $("#liveActionText").textContent="فقط به‌اندازه ورودی همین Quote اجازه مصرف توکن به Router داده می‌شود. عبارت زیر را دقیق وارد کنید.";
+  $("#liveActionInput").placeholder="APPROVE EXACT TOKEN ALLOWANCE";
+ }else{
+  $("#liveActionTitle").textContent="ارسال تراکنش واقعی";
+  $("#liveActionText").textContent="این Swap واقعی است و پس از Broadcast قابل برگشت نیست. Quote دوباره بررسی و Risk Gate مجدداً اجرا می‌شود.";
+  $("#liveActionInput").placeholder="EXECUTE REAL SWAP";
+ }
+ $("#liveActionModal").hidden=false;$("#liveActionInput").focus();
+}
+async function submitLiveAction(){
+ if(!currentLiveQuote||!liveAction)return;
+ const approve=liveAction==="approve",phrase=$("#liveActionInput").value;
+ try{
+  const result=await api(approve?"/api/live/approve":"/api/live/execute",{
+   method:"POST",
+   body:JSON.stringify({quote_id:currentLiveQuote.quote_id,confirmation:phrase})
+  });
+  $("#liveActionModal").hidden=true;liveAction=null;
+  showToast(approve?(result.transaction_hash?"Approval transaction submitted":"Allowance already sufficient"):"Swap confirmed: "+result.transaction_hash);
+  await refresh();
+ }catch(e){$("#liveActionError").textContent=e.message;showToast(e.message,true)}
+}
 function bindSettings(){
  $("#settingsForm").addEventListener("submit",async function(event){
   event.preventDefault();const form=event.currentTarget,data={};new FormData(form).forEach(function(v,k){data[k]=v});decimalFields(data,form);
@@ -131,6 +184,31 @@ function bindEvents(){
   catch(e){$("#vaultMessage").textContent=e.message}
  });
  $("#liveModeBtn").addEventListener("click",function(){$("#liveModal").hidden=false;$("#liveConfirmation").focus()});
+ $("#liveQuoteBtn").addEventListener("click",async function(){
+  const amount=$("#liveAmount").value,side=$("#liveSide").value;
+  if(!amount||Number(amount)<=0){showToast("مقدار ورودی معتبر وارد کنید",true);return}
+  const button=$("#liveQuoteBtn");button.disabled=true;button.textContent="در حال دریافت Quote…";
+  try{
+   const quote=await api("/api/live/quote",{method:"POST",body:JSON.stringify({side:side,amount:String(amount)})});
+   currentLiveQuote=quote;await refreshLivePending();showToast(quote.risk_approved?"Quote و Risk Gate تأیید شدند":"Risk Gate سفارش را رد کرد",!quote.risk_approved);
+  }catch(e){showToast(e.message,true)}
+  finally{button.disabled=false;button.textContent="دریافت Quote و بررسی ریسک"}
+ });
+ $("#liveApproveBtn").addEventListener("click",function(){if(currentLiveQuote)openLiveAction("approve")});
+ $("#liveExecuteBtn").addEventListener("click",function(){if(currentLiveQuote)openLiveAction("execute")});
+ $("#approveWorkerBtn").addEventListener("click",async function(){
+  const data=await api("/api/live/pending");const quote=data.worker_quote;
+  if(!quote){showToast("سفارش معلق Worker پیدا نشد",true);return}
+  const phrase=window.prompt("برای تأیید دقیقاً این عبارت را وارد کنید:\nAPPROVE EXACT TOKEN ALLOWANCE");
+  if(phrase===null)return;
+  try{
+   const result=await api("/api/live/approve-worker",{method:"POST",body:JSON.stringify({quote_id:quote.quote_id,confirmation:phrase})});
+   showToast(result.transaction_hash?"Approval برای Worker ارسال شد":"Allowance از قبل کافی بود");await refresh();
+  }catch(e){showToast(e.message,true)}
+ });
+ $("#closeLiveAction").addEventListener("click",function(){$("#liveActionModal").hidden=true;liveAction=null});
+ $("#submitLiveAction").addEventListener("click",submitLiveAction);
+ $("#liveActionInput").addEventListener("keydown",function(e){if(e.key==="Enter")submitLiveAction()});
  $("#confirmLiveBtn").addEventListener("click",async function(){try{await api("/api/trading/mode",{method:"POST",body:JSON.stringify({mode:"live",confirmation:$("#liveConfirmation").value})});$("#liveModal").hidden=true;$("#liveConfirmation").value="";await refresh();showToast("حالت Live فعال شد")}catch(e){$("#liveMessage").textContent=e.message}});
  $("#startBtn").addEventListener("click",function(){runControl("start")});$("#stopBtn").addEventListener("click",function(){runControl("stop")});
  $("#pauseBtn").addEventListener("click",function(){runControl("pause")});$("#resumeBtn").addEventListener("click",function(){runControl("resume")});
