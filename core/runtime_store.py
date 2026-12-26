@@ -441,12 +441,16 @@ class RuntimeStore:
         placeholders = ", ".join(["%s"] * len(allowed))
         statement = (
             "UPDATE live_execution_claims SET state = %s, transaction_hash = %s, "
-            f"updated_at_ms = %s WHERE operation_id = %s AND state IN ({placeholders})"
+            f"updated_at_ms = %s WHERE operation_id = %s AND state IN ({placeholders}) "
+            "AND (transaction_hash IS NULL OR transaction_hash = %s)"
         )
         with self._connection() as conn:
             cursor = conn.execute(
                 self._sql(statement),
-                (state, transaction_hash, updated_at_ms, operation_id, *allowed),
+                (
+                    state, transaction_hash, updated_at_ms, operation_id,
+                    *allowed, transaction_hash,
+                ),
             )
             if cursor.rowcount != 1:
                 raise RuntimeStoreError("live execution claim is missing or state transition is invalid")

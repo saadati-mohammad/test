@@ -390,6 +390,19 @@ def create_app(
                 status_code=409,
                 detail="در حالت Live امکان تغییر تنظیمات بازار و ریسک وجود ندارد؛ ابتدا به Paper بازگردید.",
             )
+        unresolved_live = current_store.live_executions(200, unresolved_only=True)
+        critical_live_fields = (
+            "pool_address", "base_token_address", "quote_token_address",
+            "router_address", "quoter_address", "factory_address", "uniswap_fee_tier",
+        )
+        if unresolved_live and any(
+            getattr(payload, field) != getattr(existing, field)
+            for field in critical_live_fields
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="تا زمان تطبیق عملیات Live معلق، تغییر Pool/Token/Factory/Router مجاز نیست.",
+            )
         if (
             payload.trading_mode != existing.trading_mode
             or payload.automation_enabled != existing.automation_enabled
@@ -424,6 +437,11 @@ def create_app(
             )
             saved.append("BASE_RPC_URL")
         if payload.wallet_private_key:
+            if current_store.live_executions(1, unresolved_only=True):
+                raise HTTPException(
+                    status_code=409,
+                    detail="تا تعیین وضعیت تراکنش معلق، تعویض کلید کیف‌پول مجاز نیست.",
+                )
             key = payload.wallet_private_key.strip()
             if len(key) != 66 or not key.startswith("0x") or any(
                 char not in "0123456789abcdefABCDEF" for char in key[2:]
@@ -456,6 +474,11 @@ def create_app(
                 status_code=409,
                 detail="در حالت Live امکان حذف Secret وجود ندارد؛ ابتدا به Paper بازگردید.",
             )
+        if current_store.live_executions(1, unresolved_only=True):
+            raise HTTPException(
+                status_code=409,
+                detail="تا تعیین وضعیت Hash تراکنش معلق، حذف RPC یا کیف‌پول مجاز نیست.",
+            )
         current_store.delete_secret(secret_name)
         _event(current_store, "secret_deleted", {"secret_name": secret_name}, "warning")
         return {"deleted": True}
@@ -468,6 +491,12 @@ def create_app(
         current_store = get_store(request)
         settings = _safe_settings(current_store)
         if payload.mode == "live":
+            unresolved_live = current_store.live_executions(1, unresolved_only=True)
+            if unresolved_live:
+                raise HTTPException(
+                    status_code=409,
+                    detail="ابتدا تمام تراکنش‌های معلق را از طریق Base RPC تطبیق دهید.",
+                )
             if settings.automation_enabled:
                 raise HTTPException(
                     status_code=409,
@@ -558,6 +587,11 @@ def create_app(
         action = payload.action
         if action == "start":
             if settings.trading_mode == "live":
+                if current_store.live_executions(1, unresolved_only=True):
+                    raise HTTPException(
+                        status_code=409,
+                        detail="Worker تا نهایی‌شدن تراکنش قبلی Live اجازه شروع ندارد.",
+                    )
                 arm_expiry = current_store.get_setting("live_arm_expires_at_ms")
                 if (
                     os.getenv("LIVE_TRADING_FEATURE_ENABLED", "false").lower() != "true"

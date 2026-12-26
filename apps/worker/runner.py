@@ -438,6 +438,8 @@ async def worker_cycle(store: RuntimeStore, vault: SecretVault) -> int:
     ):
         _event(store, "live_execution_blocked", {"reason": "live_server_gate_not_armed"}, "critical")
         return max(30, settings.market_poll_interval_seconds)
+    if settings.trading_mode == "live" and store.live_executions(1, unresolved_only=True):
+        return max(15, settings.market_poll_interval_seconds)
     if not settings.pool_address or not settings.base_token_address:
         _event(store, "worker_configuration_incomplete", {}, "warning")
         return 30

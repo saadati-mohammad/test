@@ -94,6 +94,53 @@ def test_live_execution_claim_is_durable_and_retryable_only_after_abort(tmp_path
     store.close()
 
 
+def test_live_execution_hash_cannot_be_changed_or_cleared(tmp_path) -> None:
+    from core.runtime_store import RuntimeStoreError
+
+    store = RuntimeStore(f"sqlite:///{tmp_path / 'immutable-live-hash.sqlite3'}")
+    claim = {
+        "operation_id": "swap:immutable-quote-123",
+        "quote_id": "immutable-quote-123",
+        "owner": "operator",
+        "wallet_address": "0x0000000000000000000000000000000000000001",
+        "operation": "swap",
+        "created_at_ms": 1000,
+    }
+    assert store.claim_live_execution(**claim)
+    first_hash = "0x" + "a" * 64
+    second_hash = "0x" + "b" * 64
+    store.update_live_execution(
+        operation_id=claim["operation_id"],
+        state="broadcast_pending",
+        transaction_hash=first_hash,
+        updated_at_ms=1100,
+    )
+    with pytest.raises(RuntimeStoreError, match="state transition"):
+        store.update_live_execution(
+            operation_id=claim["operation_id"],
+            state="submitted",
+            transaction_hash=second_hash,
+            updated_at_ms=1200,
+        )
+    with pytest.raises(RuntimeStoreError, match="state transition"):
+        store.update_live_execution(
+            operation_id=claim["operation_id"],
+            state="submitted",
+            transaction_hash=None,
+            updated_at_ms=1300,
+        )
+    assert store.live_execution(claim["operation_id"])["transaction_hash"] == first_hash
+    assert store.claim_live_execution(
+        operation_id="swap:other-while-locked",
+        quote_id="other-while-locked",
+        owner="operator",
+        wallet_address=claim["wallet_address"],
+        operation="swap",
+        created_at_ms=1400,
+    ) is False
+    store.close()
+
+
 def test_live_execution_claim_can_retry_after_pre_sign_abort(tmp_path) -> None:
     store = RuntimeStore(f"sqlite:///{tmp_path / 'live-abort.sqlite3'}")
     claim = {
