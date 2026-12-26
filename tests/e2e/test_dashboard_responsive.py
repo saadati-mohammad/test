@@ -193,6 +193,15 @@ def test_operator_journey_security_and_responsive_layout(
             expect(page.locator(".mobile-dock")).to_be_visible()
         else:
             expect(page.locator(".mobile-dock")).to_be_hidden()
+            geometry = page.evaluate(
+                """() => ({
+                    sidebar: document.querySelector('.sidebar').getBoundingClientRect().toJSON(),
+                    main: document.querySelector('.main-content').getBoundingClientRect().toJSON()
+                })"""
+            )
+            assert geometry["sidebar"]["left"] >= geometry["main"]["right"] - 1, (
+                f"desktop sidebar overlaps main content at {width}px: {geometry}"
+            )
         page.screenshot(path=str(screenshot_dir / f"atlas-{width}.png"), full_page=True)
 
     page.set_viewport_size({"width": 375, "height": 812})
