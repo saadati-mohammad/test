@@ -51,9 +51,17 @@ def history(count: int = 90, pattern: str = "up") -> list[OhlcvCandle]:
     return candles
 
 
+def _scenario_engine(config: BacktestConfig | None = None) -> BacktestEngine:
+    scenario = config or BacktestConfig()
+    return BacktestEngine(config=replace(
+        scenario,
+        pool_liquidity_quote_assumption=Decimal("1000000"),
+    ))
+
+
 def test_backtest_is_deterministic_and_fills_next_open() -> None:
     candles = history()
-    engine = BacktestEngine()
+    engine = _scenario_engine()
     first = engine.run(candles)
     second = engine.run(candles)
     assert first == second
@@ -73,7 +81,7 @@ def test_backtest_is_deterministic_and_fills_next_open() -> None:
 
 def test_backtest_drawdown_includes_adverse_intrabar_wick() -> None:
     candles = history()
-    baseline = BacktestEngine().run(candles)
+    baseline = _scenario_engine().run(candles)
     assert baseline.fills
     first_fill_index = (baseline.fills[0].executed_at_ms - START) // INTERVAL
     candle = candles[first_fill_index]
@@ -82,7 +90,7 @@ def test_backtest_drawdown_includes_adverse_intrabar_wick() -> None:
         update={"low_quote_per_base": format(wick_low, "f")}
     )
 
-    with_intrabar_wick = BacktestEngine().run(candles)
+    with_intrabar_wick = _scenario_engine().run(candles)
     assert (
         with_intrabar_wick.metrics.max_drawdown_fraction
         > baseline.metrics.max_drawdown_fraction
@@ -90,14 +98,20 @@ def test_backtest_drawdown_includes_adverse_intrabar_wick() -> None:
 
 
 def test_backtest_applies_sell_signal_and_tracks_realized_pnl() -> None:
-    report = BacktestEngine(
-        config=BacktestConfig(
-            taker_fee_bps=Decimal("10"),
-            adverse_slippage_bps=Decimal("5"),
-        )
-    ).run(history(pattern="down_after_up"))
+    report = _scenario_engine(BacktestConfig(
+        taker_fee_bps=Decimal("10"),
+        adverse_slippage_bps=Decimal("5"),
+    )).run(history(pattern="down_after_up"))
     assert any(fill.action == "sell" for fill in report.fills)
     assert report.metrics.sell_fills > 0
+
+
+def test_backtest_without_historical_depth_fails_closed() -> None:
+    report = BacktestEngine().run(history())
+    assert report.fills == ()
+    assert report.rejections
+    assert any("liquidity" in rejection.reason for rejection in report.rejections)
+    assert any("fail closed" in item for item in report.assumptions)
 
 
 def test_backtest_rejects_empty_insufficient_or_gapped_history() -> None:

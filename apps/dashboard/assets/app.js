@@ -217,7 +217,10 @@ async function runControl(action){try{await api("/api/control",{method:"POST",bo
 async function runBacktest(){
  const button=$("#runBacktestBtn");button.disabled=true;button.textContent="در حال محاسبه…";
  try{
-  const result=await api("/api/backtests",{method:"POST",body:JSON.stringify({limit:1000})});const m=result.metrics;
+  const liquidity=$("#backtestLiquidity").value;
+  const payload={limit:1000};
+  if(liquidity&&Number(liquidity)>0)payload.pool_liquidity_quote_assumption=String(liquidity);
+  const result=await api("/api/backtests",{method:"POST",body:JSON.stringify(payload)});const m=result.metrics;
   const cards=[["بازده خالص",number(m.total_return_fraction*100,2)+"%"],["Buy & Hold",number(m.buy_and_hold_return_fraction*100,2)+"%"],["حداکثر Drawdown",number(m.max_drawdown_fraction*100,2)+"%"],["Win Rate",m.win_rate===null?"—":number(m.win_rate*100,1)+"%"],["تعداد خروج",number(m.sell_fills,0)],["Profit Factor",m.profit_factor===null?"—":number(m.profit_factor,2)],["کارمزد",money(m.total_fees_quote)],["Gas",money(m.total_gas_quote)],["سرمایه پایانی",money(m.final_equity_quote)]];
   $("#backtestResult").innerHTML=cards.map(function(c){return '<div class="backtest-result"><small>'+c[0]+'</small><b>'+c[1]+'</b></div>'}).join("");showToast("گزارش بک‌تست آماده شد");
  }catch(e){$("#backtestResult").innerHTML='<div class="empty-state wide-empty">'+escapeHtml(e.message)+'</div>';showToast(e.message,true)}

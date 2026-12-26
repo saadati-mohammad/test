@@ -61,6 +61,7 @@ class BacktestConfig:
     daily_loss_limit: Decimal = Decimal("50")
     max_drawdown_fraction: Decimal = Decimal("0.05")
     min_pool_liquidity: Decimal = Decimal("250000")
+    pool_liquidity_quote_assumption: Decimal | None = None
     max_slippage_bps: Decimal = Decimal("75")
     max_fills: int = 100_000
     annualization_periods: int = 525_600
@@ -89,6 +90,15 @@ class BacktestConfig:
             raise ValueError("asset exposure cannot exceed total exposure")
         if self.taker_fee_bps >= BPS or self.adverse_slippage_bps >= BPS:
             raise ValueError("fee and adverse slippage must be below 10000 bps")
+        if (
+            self.pool_liquidity_quote_assumption is not None
+            and (
+                not isinstance(self.pool_liquidity_quote_assumption, Decimal)
+                or not self.pool_liquidity_quote_assumption.is_finite()
+                or self.pool_liquidity_quote_assumption <= ZERO
+            )
+        ):
+            raise ValueError("pool_liquidity_quote_assumption must be positive and finite when set")
         if self.max_fills <= 0 or self.annualization_periods <= 0:
             raise ValueError("max_fills and annualization_periods must be positive")
 
@@ -199,7 +209,12 @@ class BacktestEngine:
         self.strategy_parameters = strategy_parameters or MomentumParameters()
 
     @classmethod
-    def from_runtime_settings(cls, settings: RuntimeSettings) -> BacktestEngine:
+    def from_runtime_settings(
+        cls,
+        settings: RuntimeSettings,
+        *,
+        pool_liquidity_quote_assumption: Decimal | None = None,
+    ) -> BacktestEngine:
         return cls(
             config=BacktestConfig(
                 initial_cash_quote=settings.paper_initial_balance,
@@ -213,6 +228,7 @@ class BacktestEngine:
                 daily_loss_limit=settings.max_daily_loss,
                 max_drawdown_fraction=settings.max_drawdown_fraction,
                 min_pool_liquidity=settings.min_pool_liquidity,
+                pool_liquidity_quote_assumption=pool_liquidity_quote_assumption,
                 max_slippage_bps=settings.max_slippage_bps,
             ),
             feature_config=OhlcvFeatureConfig(
@@ -415,6 +431,23 @@ class BacktestEngine:
             open_position_quantity=_money(portfolio.quantity),
             open_position_market_value_quote=_money(portfolio.quantity * final_price),
         )
+        assumptions = [
+            "Signals are evaluated after a complete candle and fills occur at the next candle open.",
+            "Fee, adverse slippage and gas are model assumptions, not historical execution facts.",
+            "Intrabar drawdown assumes the bar high occurs before its low; OHLC data cannot establish that ordering.",
+            "The Python V2 risk reference mirrors the Rust policy for research replay; live/paper worker authorization uses the Rust executable.",
+            "No historical MEV, exact reserve curve, transaction inclusion delay, reorg or failed transaction model is inferred.",
+            "An open position is marked to the final close and is not forcibly liquidated.",
+            "Annualized Sharpe is a simple per-minute estimate and can be unstable for short or serially correlated samples.",
+        ]
+        if cfg.pool_liquidity_quote_assumption is None:
+            assumptions.append(
+                "No historical per-candle liquidity/depth feed is available; pool-liquidity checks fail closed and related orders are rejected."
+            )
+        else:
+            assumptions.append(
+                "A constant operator-supplied pool-liquidity scenario is applied to every candle; it is not historical observed depth or executable V3 liquidity."
+            )
         return BacktestReport(
             chain_id=first.chain_id,
             pool_address=first.pool_address,
@@ -433,15 +466,7 @@ class BacktestEngine:
             fills=tuple(fills),
             rejections=tuple(rejected),
             equity_curve=tuple(equity_curve),
-            assumptions=(
-                "Signals are evaluated after a complete candle and fills occur at the next candle open.",
-                "Fee, adverse slippage, gas and pool liquidity are model assumptions, not historical execution facts.",
-                "Intrabar drawdown assumes the bar high occurs before its low; OHLC data cannot establish that ordering.",
-                "The Python V2 risk reference mirrors the Rust policy for research replay; live/paper worker authorization uses the Rust executable.",
-                "No historical MEV, exact reserve curve, transaction inclusion delay, reorg or failed transaction model is inferred.",
-                "An open position is marked to the final close and is not forcibly liquidated.",
-                "Annualized Sharpe is a simple per-minute estimate and can be unstable for short or serially correlated samples.",
-            ),
+            assumptions=tuple(assumptions),
         )
 
     def _equity(self, portfolio: _Portfolio, price: Decimal) -> Decimal:
@@ -533,7 +558,7 @@ class BacktestEngine:
             proposed_total_exposure=float(proposed_total),
             current_daily_loss=float(day_loss),
             current_drawdown_fraction=float(drawdown),
-            pool_liquidity=float(cfg.min_pool_liquidity),
+            pool_liquidity=float(cfg.pool_liquidity_quote_assumption or ZERO),
             estimated_slippage_bps=float(cfg.adverse_slippage_bps),
             market_data_age_ms=0,
             reduce_only=reduce_only,

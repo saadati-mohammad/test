@@ -73,6 +73,7 @@ class ControlRequest(BaseModel):
 
 class BacktestRequest(BaseModel):
     limit: int = Field(default=1000, ge=40, le=10000)
+    pool_liquidity_quote_assumption: Decimal | None = Field(default=None, gt=0, max_digits=30)
 
 
 class LiveQuoteRequest(BaseModel):
@@ -826,7 +827,10 @@ def create_app(
             raise HTTPException(status_code=409, detail="برای بک‌تست حداقل ۴۰ کندل بسته لازم است.")
         from core.backtesting.engine import BacktestEngine
         try:
-            report = BacktestEngine.from_runtime_settings(settings).run(candles)
+            report = BacktestEngine.from_runtime_settings(
+                settings,
+                pool_liquidity_quote_assumption=payload.pool_liquidity_quote_assumption,
+            ).run(candles)
         except Exception as exc:
             LOGGER.exception("backtest failed")
             raise HTTPException(status_code=422, detail="اجرای بک‌تست با داده/تنظیمات فعلی ممکن نشد.") from exc
