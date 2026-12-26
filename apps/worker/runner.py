@@ -326,7 +326,7 @@ async def _process_new_candle(
         # Clear an old arm-state when returning to paper; no trade path reads it.
         store.put_setting("live_armed", False, now)
 
-    quote_liquidity = Decimal(snapshot.quote_reserve_quote)
+    quote_liquidity = Decimal(snapshot.active_quote_liquidity_estimate)
     risk_paused = store.get_setting("risk_paused") is True
     request = build_risk_request(
         settings=settings,

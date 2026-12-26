@@ -40,6 +40,25 @@ class BaseV3PoolSnapshot:
     market_data_age_ms: int
     liquidity_is_reserve_proxy: bool = True
 
+    @property
+    def active_quote_liquidity_estimate(self) -> str:
+        """Return a virtual quote-side reserve estimate, not guaranteed executable depth."""
+        if self.active_liquidity_raw <= 0 or self.sqrt_price_x96 <= 0:
+            return "0"
+        with localcontext() as context:
+            context.prec = 80
+            sqrt_price = Decimal(self.sqrt_price_x96) / (Decimal(2) ** 96)
+            if self.token0_address.lower() == self.quote_token_address.lower():
+                virtual_quote_raw = Decimal(self.active_liquidity_raw) / sqrt_price
+            else:
+                virtual_quote_raw = Decimal(self.active_liquidity_raw) * sqrt_price
+            virtual_quote = virtual_quote_raw / (Decimal(10) ** self.quote_decimals)
+            balance_proxy = Decimal(self.quote_reserve_quote)
+            estimate = min(virtual_quote, balance_proxy) if balance_proxy > 0 else Decimal("0")
+            if not estimate.is_finite() or estimate <= 0:
+                return "0"
+            return format(estimate.normalize(), "f")
+
 
 def _address(value: str, field: str) -> str:
     if (

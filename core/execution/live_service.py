@@ -116,6 +116,31 @@ class LiveTradeService:
             raise LiveTradeServiceError("Wallet base-token balance is lower than the requested input")
 
         price = Decimal(snapshot.price_quote_per_base)
+        if abs(int(snapshot.block_number) - int(quote.block_number)) > 2:
+            raise LiveTradeServiceError("Quoter and pool snapshot are not from sufficiently close blocks")
+        if side == "buy":
+            if (
+                quote.token_in.lower() != self.settings.quote_token_address.lower()
+                or quote.token_out.lower() != self.settings.base_token_address.lower()
+            ):
+                raise LiveTradeServiceError("Buy quote token routing does not match the configured pool")
+            spot_expected_output = Decimal(quote.amount_in) / price
+        else:
+            if (
+                quote.token_in.lower() != self.settings.base_token_address.lower()
+                or quote.token_out.lower() != self.settings.quote_token_address.lower()
+            ):
+                raise LiveTradeServiceError("Sell quote token routing does not match the configured pool")
+            spot_expected_output = Decimal(quote.amount_in) * price
+        quoted_output = Decimal(quote.expected_amount_out)
+        if spot_expected_output <= 0 or quoted_output <= 0:
+            raise LiveTradeServiceError("Spot or quoted output is not positive")
+        # Absolute deviation is conservative when the Quoter and snapshot land on adjacent blocks.
+        estimated_slippage_bps = (
+            abs(spot_expected_output - quoted_output)
+            / spot_expected_output
+            * Decimal("10000")
+        )
         current_asset = base_balance * price
         current_total = current_asset
         equity = quote_balance + current_asset
@@ -178,8 +203,8 @@ class LiveTradeService:
             proposed_total_exposure=float(proposed_total),
             current_daily_loss=float(daily_loss),
             current_drawdown_fraction=float(drawdown),
-            pool_liquidity=float(Decimal(snapshot.quote_reserve_quote)),
-            estimated_slippage_bps=float(self.settings.max_slippage_bps),
+            pool_liquidity=float(Decimal(snapshot.active_quote_liquidity_estimate)),
+            estimated_slippage_bps=float(estimated_slippage_bps),
             market_data_age_ms=int(snapshot.market_data_age_ms),
             reduce_only=reduce_only,
         )
@@ -199,6 +224,8 @@ class LiveTradeService:
             "daily_loss_quote": str(daily_loss),
             "drawdown_fraction": str(drawdown),
             "market_data_age_ms": int(snapshot.market_data_age_ms),
+            "estimated_slippage_bps": str(estimated_slippage_bps),
+            "active_quote_liquidity_estimate": snapshot.active_quote_liquidity_estimate,
             "pool_quote_reserve_proxy": snapshot.quote_reserve_quote,
         }
         return request, response, context
@@ -250,8 +277,8 @@ class LiveTradeService:
             if not encrypted_rpc:
                 raise LiveTradeServiceError("Base RPC secret is missing")
             snapshot = await self._snapshot(self.vault.decrypt(encrypted_rpc))
-            if snapshot.market_data_age_ms > self.settings.max_market_data_age_ms:
-                raise LiveTradeServiceError("Base market snapshot is stale")
+            if snapshot.market_data_age_ms > min(self.settings.max_market_data_age_ms, 5_000):
+                raise LiveTradeServiceError("Base market snapshot is too stale for Live execution")
             request, response, context = await self._build_authorization(
                 side=side,
                 quote=quote,
@@ -302,6 +329,7 @@ class LiveTradeService:
                 "token_out": quote.token_out,
                 "minimum_amount_out": quote.minimum_amount_out,
                 "slippage_bps": quote.slippage_bps,
+                "estimated_slippage_bps": context["estimated_slippage_bps"],
                 "fee_tier": quote.fee_tier,
                 "block_number": quote.block_number,
                 "expires_at_ms": quote_payload["expires_at_ms"],
@@ -489,8 +517,8 @@ class LiveTradeService:
             if not encrypted_rpc:
                 raise LiveTradeServiceError("Base RPC secret is missing")
             snapshot = await self._snapshot(self.vault.decrypt(encrypted_rpc))
-            if snapshot.market_data_age_ms > self.settings.max_market_data_age_ms:
-                raise LiveTradeServiceError("Base market snapshot is stale")
+            if snapshot.market_data_age_ms > min(self.settings.max_market_data_age_ms, 5_000):
+                raise LiveTradeServiceError("Base market snapshot is too stale for Live execution")
             request, response, _context = await self._build_authorization(
                 side=pending["side"],
                 quote=fresh,

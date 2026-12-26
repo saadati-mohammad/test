@@ -94,6 +94,8 @@ def test_base_rpc_reads_block_pinned_v3_pool_snapshot() -> None:
     )
     assert Decimal(snapshot.quote_reserve_quote) == Decimal("500000")
     assert snapshot.liquidity_is_reserve_proxy is True
+    assert Decimal(snapshot.active_quote_liquidity_estimate) > 0
+    assert Decimal(snapshot.active_quote_liquidity_estimate) < Decimal(snapshot.quote_reserve_quote)
 
 
 def test_base_rpc_rejects_pair_mismatch() -> None:
