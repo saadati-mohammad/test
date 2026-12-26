@@ -205,7 +205,7 @@ class BaseV3RpcProvider:
         if sqrt_price_x96 == 0 or sqrt_price_x96 > MAX_UINT:
             raise BaseRpcError("pool sqrtPriceX96 is invalid")
         active_liquidity_raw = _uint_word(liquidity_raw)
-        base_balance = _uint_word(base_balance_raw)
+        _uint_word(base_balance_raw)  # Validate the base-token balance ABI response.
         quote_balance = _uint_word(quote_balance_raw)
 
         with localcontext() as context:

@@ -310,9 +310,6 @@ class BacktestEngine:
         rejected: list[BacktestRejection] = []
         equity_curve: list[BacktestEquityPoint] = []
         pending: Signal | None = None
-        fee_rate = cfg.taker_fee_bps / BPS
-        slip_rate = cfg.adverse_slippage_bps / BPS
-
         for index, candle in enumerate(history):
             bar_open = _decimal(candle.open_quote_per_base, "open")
             bar_close = _decimal(candle.close_quote_per_base, "close")
