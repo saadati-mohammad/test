@@ -9,7 +9,7 @@ description = "Research-first, paper-only crypto trading agent"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-  "cryptography>=44,<47",
+  "cryptography>=51.0.1,<52",
   "fastapi>=0.115,<1",
   "httpx>=0.28,<1",
   "psycopg[binary]>=3.2,<4",
