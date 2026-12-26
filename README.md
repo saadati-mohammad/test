@@ -8,10 +8,10 @@ An operator-controlled research and trading system for Base spot markets. The ap
 - Dynamic Base/USDC pool, risk, paper-cost and Momentum strategy settings stored in PostgreSQL.
 - Encrypted RPC and wallet-secret vault; the encryption key is supplied through environment configuration and is never committed.
 - Base block-pinned read-only pool snapshots and historical GeckoTerminal OHLCV ingestion.
-- Closed-candle feature pipeline and explainable long/flat Momentum strategy.
+- Closed-candle feature pipeline, explainable Baseline Momentum strategy and a separately versioned Range Mean-Reversion research strategy (Paper/backtest only).
 - Independent Rust Risk Engine V2 with daily-loss, drawdown, exposure, liquidity, slippage, freshness and manual-pause rules.
 - Standalone market/Paper worker, append-only Paper ledger, verified ledger export/restore and deterministic backtesting.
-- Manual paginated OHLCV history backfill and fixed-parameter expanding-window Walk-forward reports. These are research tools, not evidence of profitability.
+- Manual paginated OHLCV history backfill, a rule-based market-regime classifier, and fixed-parameter expanding-window Walk-forward reports with selectable strategy IDs. These are research tools, not evidence of profitability.
 - Guarded Uniswap V3 Base Quoter/Router adapter with exact allowance, minimum output, deadlines, owner-defined gas budgets, per-wallet idempotency, pre-broadcast signed-hash persistence and read-only transaction reconciliation.
 - Health/readiness endpoints, split Vercel/Render deployment configuration, and a same-origin Vercel API proxy.
 
@@ -88,7 +88,7 @@ The backup includes the Paper account and events, not runtime settings, market-d
 1. Complete first-run admin setup over HTTPS.
 2. Enter the Base RPC URL through the Secure Vault form.
 3. Set the Base pool and token addresses and confirm the pool is a V3-compatible USDC pair.
-4. Save risk and strategy settings; keep Live disabled.
+4. Save risk and Paper strategy settings; Baseline Momentum is the default. Range Mean-Reversion is research-only and cannot be selected in Live mode.
 5. Start the Paper worker and confirm health/heartbeats.
 6. Run backtests on stored closed candles; inspect fees, slippage, gas, drawdown and rejected orders.
 7. Run Paper continuously, review events, restart recovery, missing-data behavior and the 30-day evaluation criteria.

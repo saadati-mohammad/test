@@ -52,7 +52,7 @@ Keep the minimal V1 contract available for compatibility, but use V2 for full MV
 - An authenticated operator must stop automation, explicitly select Live, and enter the exact confirmation phrase. The arm lease expires after 15 minutes. Re-arming requires a fresh confirmation. Selecting Live never turns automation on; starting automatic execution is a separate operator action.
 - Manual and automatic Live paths re-check the server gate, mode, automation state (for automatic execution) and unexpired arm lease immediately before the raw transaction is offered to the RPC.
 - Every signer wallet is serialized through a persistent wallet lock. Each approval/swap/signal has a persistent idempotency claim. A signed transaction hash is computed locally and persisted before RPC broadcast. A persistence failure aborts before sending.
-- An ambiguous or unseen transaction hash stays locked. Reconciliation is a read-only Base RPC operation. A receipt must have at least 12 Base blocks of depth before the operation becomes terminal and the wallet lock is released. An RPC that has not seen a hash is not proof that broadcast failed and never authorizes an automatic retry.
+- An ambiguous or unseen transaction hash stays locked. Reconciliation is a read-only Base RPC operation. The wallet lock is released only after the receipt block is at or below Base's `finalized` head and its block hash matches canonical history. An RPC that has not seen a hash is not proof that broadcast failed and never authorizes an automatic retry.
 - Only a claim that is proven to have failed before signing can be released for retry. The optional Live pilot still requires separate owner approval, an independent security review, verified contract addresses/token behavior, and monitored operational readiness. This ADR does not authorize funding a wallet or sending real transactions.
 
 
@@ -81,3 +81,12 @@ Keep the minimal V1 contract available for compatibility, but use V2 for full MV
 - A Live operation is not terminal merely because it has a receipt or a fixed number of L2 descendants. The reconciliation client must read Base `safe` and `finalized` block tags and verify that the receipt's block hash matches the canonical block at that height.
 - If the receipt block is above the `finalized` head, it remains included-but-unfinalized and the wallet stays locked. If the receipt/canonical block hash differs, it remains unresolved. If the RPC lacks `safe`/`finalized` support, reconciliation fails closed and the wallet stays locked.
 - A receipt is marked confirmed/reverted only once its block is at or below Base's `finalized` head. No automatic rebroadcast is permitted from this path.
+
+
+## ADR-012: Explicit research strategy registry with a Live allowlist
+**Status:** Implemented in review branch; strategy evaluation and Paper gates remain pending.
+
+- The strategy registry allows explicit strategy IDs in Paper settings, Backtest and Walk-forward. Baseline Momentum `1.0.0` remains the default.
+- Range Mean-Reversion `0.1.0-research` is a fixed-parameter, long/flat prototype using a hand-written range regime, simple-window RSI and slow-window close z-score. It is intended for comparison and research only.
+- RuntimeSettings rejects Range Mean-Reversion in Live mode; the LiveTradeService independently rejects any strategy other than Baseline Momentum. No strategy selector can bypass the Rust Risk Engine.
+- The prototype is not a profitability claim. It remains provisional until independent out-of-sample results, realistic DEX execution-cost/liquidity modelling and the full hosted Paper evaluation pass.
