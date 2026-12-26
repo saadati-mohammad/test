@@ -40,12 +40,12 @@ Passing CI verifies code and packaging; it does not yet verify a hosted deployme
 | 30-day Paper evaluation | NOT STARTED | Begins only after deployment, source-data validation and a sustained Paper session. A Free Render Postgres database expires after 30 days and is not suitable for long-term persistence without export or an owner-approved alternative. |
 | Advanced ML/strategy expansion | DEFERRED | Keep the baseline interpretable until holdout and Paper evidence exists. No model is allowed to bypass the Rust Risk Engine. |
 | Multi-chain expansion | DEFERRED | MVP remains Base/USDC; other chains/DEXs need independent data, fee, finality and risk validation. |
-| Live pilot | BLOCKED | Review branch adds 15-minute owner arming, continuous risk monitor, cumulative drawdown, two gas ceilings, V3 topology validation, per-wallet locking, pre-broadcast hash persistence and read-only reconciliation. Not merged or CI-verified yet. No real funds or transaction were used. Independent review and separate owner approval remain mandatory. |
+| Live pilot | BLOCKED | Optional Live controls exist only in the unmerged review branch and have not been independently reviewed or deployed. Keep the server flag false. No real funds or transaction were used; separate owner approval and security review remain mandatory. |
 | Production 24/7 operations | NOT READY | Free Render service sleeps when idle, has a shared monthly hour cap and no SLA. Production-grade uptime needs a suitable paid/persistent plan and owner approval. |
 
 ## Mandatory release and deployment gates
 
-1. **CI on merged main:** PASS — run [51907254636](https://github.com/saadati-mohammad/test/actions/runs/51907254636), merge commit `cb42788912f6d3dc69bf323b5623b53bc211c183`.
+1. **CI on merged main:** PASS — run [51907534400](https://github.com/saadati-mohammad/test/actions/runs/51907534400), main commit `d818c6e10dbfdef9532bde503e5d6a9429e21cf9` (Python, Rust and Docker jobs passed).
 2. **Responsive E2E:** PASS — 11 viewport widths, no horizontal overflow/clipping, Playwright screenshots stored as an Actions artifact.
 3. **Render deployment:** PENDING — workspace selection, Blueprint plan review and first sync still required.
 4. **Hosted integration:** PENDING — verify `/healthz`, `/readyz`, PostgreSQL persistence, first-run admin, encrypted RPC secret entry, worker heartbeat, closed-candle processing, Paper ledger creation, deduplication and restart recovery.

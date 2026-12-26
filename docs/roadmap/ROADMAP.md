@@ -104,7 +104,7 @@ Detailed current status and evidence are maintained in [PROJECT_STATUS.md](../PR
 
 ## Release validation — 2026-12-26
 
-PR #11 has been merged to `main` after a full successful CI run. The verified main commit is `cb42788912f6d3dc69bf323b5623b53bc211c183`; run [51907254636](https://github.com/saadati-mohammad/test/actions/runs/51907254636) passed Python/Ruff/test-source line-length/Mypy/Pytest+Playwright, Rust and Docker. The Python suite reported 106 passed and one non-failing dependency deprecation warning. The dashboard was checked at 11 viewport widths.
+PR #11 is merged to `main`. The last verified main commit is `d818c6e10dbfdef9532bde503e5d6a9429e21cf9`; run [51907534400](https://github.com/saadati-mohammad/test/actions/runs/51907534400) passed the Python, Rust and Docker CI jobs. This validates `main` only; it does not validate the separate implementation branch or a hosted deployment.
 
 Phase 13 remains open until the Render Blueprint is approved, deployed and live integration/recovery gates pass. Phase 15 requires at least 30 days of hosted Paper observations. Phase 16 and 17 remain deferred behind Paper evidence. Phase 18 remains optional and blocked without separate owner approval. Phase 19 is not ready on the Render Free tier.
 
