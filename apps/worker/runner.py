@@ -302,6 +302,11 @@ async def _process_new_candle(
     )
     _event(store, "signal_generated", {
         "signal_id": str(signal.signal_id),
+        "strategy_id": signal.strategy_id,
+        "strategy_version": signal.strategy_version,
+        "parameters_hash": signal.parameters_hash,
+        "feature_snapshot_id": str(signal.feature_snapshot_id),
+        "source_observation_id": str(signal.source_observation_id),
         "action": signal.action.value,
         "confidence": signal.confidence,
         "rationale": signal.rationale,
