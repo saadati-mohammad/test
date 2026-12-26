@@ -768,7 +768,7 @@ class RuntimeStore:
                 (
                     f"{account_id}|{expected_sequence}|{event['occurred_at_ms']}|"
                     f"{event['event_type']}|{event['payload_json']}|{previous_hash}"
-                ).encode("utf-8")
+                ).encode()
             ).hexdigest()
             if event["event_hash"] != digest:
                 raise ValueError("paper restore event hash chain is invalid")
