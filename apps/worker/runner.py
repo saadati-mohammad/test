@@ -347,8 +347,8 @@ async def _process_new_candle(
         store.put_setting("worker_last_processed_candle_id", str(latest.candle_id), now)
         return
 
-    if ledger is None:
-        raise RuntimeError("paper ledger is unavailable while processing a Paper order")
+    if ledger is None or state is None:
+        raise RuntimeError("paper ledger state is unavailable while processing a Paper order")
     risk_path = Path(os.getenv("RISK_ENGINE_PATH", "./target/release/risk-engine"))
     response = RustRiskEngineClient(risk_path, timeout_seconds=1.5).evaluate(request)
     side = "buy" if signal.action is SignalAction.BUY else "sell"
