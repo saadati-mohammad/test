@@ -80,8 +80,11 @@ function renderDashboard(data,secretStatus){
  drawChart(data.candles||[]);
 }
 async function refresh(){
- try{const pair=await Promise.all([api("/api/dashboard"),api("/api/settings")]);const d=pair[0],s=pair[1];renderDashboard(d,s.secret_status);fillSettings(s.settings)}
- catch(e){showToast(e.message,true);if(String(e.message).indexOf("401")>=0)showAuth(false)}
+ try{
+  const pair=await Promise.all([api("/api/dashboard"),api("/api/settings")]);
+  const d=pair[0],s=pair[1];renderDashboard(d,s.secret_status);fillSettings(s.settings);
+  await refreshLivePending();
+ }catch(e){showToast(e.message,true);if(String(e.message).indexOf("401")>=0)showAuth(false)}
 }
 async function loadEvents(){try{const d=await api("/api/events?limit=200");renderEvents(d.events,$("#allEvents"))}catch(e){showToast(e.message,true)}}
 function showAuth(setup){
@@ -109,7 +112,11 @@ function decimalFields(data,form){
 }
 async function refreshLivePending(){
  try{
-  const data=await api("/api/live/pending");
+  const responses=await Promise.all([
+   api("/api/live/pending"),
+   api("/api/live/operations?limit=20")
+  ]);
+  const data=responses[0],operations=responses[1].operations||[];
   const live=data.mode==="live"&&data.live_armed===true;
   $("#liveExecutionControls").hidden=!live;
   const quote=data.operator_quote;
@@ -133,6 +140,44 @@ async function refreshLivePending(){
   const worker=data.worker_quote;
   $("#workerPendingBlock").hidden=!(live&&worker&&!worker.allowance_sufficient&&worker.risk_approved);
   if(worker){$("#workerPendingText").textContent=worker.side+" · "+worker.amount_in+" token input · expires "+new Date(worker.expires_at_ms).toLocaleTimeString("fa-IR")}
+  const target=$("#liveOperations");
+  if(!operations.length){
+   target.innerHTML='<div class="empty-state">عملیات معلقی برای تطبیق وجود ندارد.</div>';
+  }else{
+   const labels={
+    claimed:"در حال آماده‌سازی",
+    broadcast_pending:"هش ثبت شده؛ وضعیت ارسال نامشخص",
+    submitted:"ارسال شده؛ منتظر نهایی‌شدن",
+    reconciliation_required:"نیازمند تطبیق دستی"
+   };
+   target.innerHTML=operations.map(function(op){
+    const hash=op.transaction_hash?shorten(op.transaction_hash):"هنوز هش ندارد";
+    return '<div class="live-operation"><div><b>'+escapeHtml(labels[op.state]||op.state)+'</b><small>'+escapeHtml(op.operation)+' · '+escapeHtml(op.quote_id)+' · '+escapeHtml(hash)+'</small></div><button type="button" class="btn btn-outline" data-reconcile-id="'+escapeHtml(op.operation_id)+'">بررسی زنجیره</button></div>';
+   }).join("");
+   $$("[data-reconcile-id]",target).forEach(function(button){
+    button.addEventListener("click",async function(){
+     button.disabled=true;button.textContent="بررسی…";
+     try{
+      const result=await api("/api/live/reconcile",{
+       method:"POST",
+       body:JSON.stringify({operation_id:button.dataset.reconcileId})
+      });
+      const names={
+       confirmed:"تراکنش پس از ۱۲ تأیید نهایی شد.",
+       reverted:"تراکنش با وضعیت Revert نهایی شد.",
+       included_pending_confirmations:"تراکنش داخل بلاک است؛ هنوز ۱۲ تأیید کامل نشده.",
+       pending:"تراکنش هنوز Pending است.",
+       not_seen_unresolved:"این RPC هنوز تراکنش را ندیده؛ قفل عمداً حفظ شد.",
+       awaiting_signer:"عملیات هنوز به مرحله امضا نرسیده.",
+       aborted:"عملیات پیش از امضا متوقف شد و قابل تلاش مجدد است."
+      };
+      showToast(names[result.status]||("وضعیت: "+result.status),!["confirmed","reverted","aborted"].includes(result.status));
+      await refreshLivePending();
+     }catch(e){showToast(e.message,true)}
+     finally{button.disabled=false;button.textContent="بررسی زنجیره"}
+    });
+   });
+  }
  }catch(e){if(!String(e.message).includes("401"))showToast(e.message,true)}
 }
 function openLiveAction(mode){
@@ -157,7 +202,7 @@ async function submitLiveAction(){
    body:JSON.stringify({quote_id:currentLiveQuote.quote_id,confirmation:phrase})
   });
   $("#liveActionModal").hidden=true;liveAction=null;
-  showToast(approve?(result.transaction_hash?"Approval transaction submitted":"Allowance already sufficient"):"Swap confirmed: "+result.transaction_hash);
+  showToast(approve?(result.transaction_hash?"Approval submitted; awaiting finality":"Allowance already sufficient"):"Swap submitted; awaiting 12 Base confirmations: "+result.transaction_hash);
   await refresh();
  }catch(e){$("#liveActionError").textContent=e.message;showToast(e.message,true)}
 }
