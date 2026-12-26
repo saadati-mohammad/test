@@ -145,6 +145,23 @@ def test_operator_journey_security_and_responsive_layout(
     )
     assert exposed is False
 
+    live_status = page.evaluate(
+        """async () => {
+            const cookie = document.cookie.split('; ').find(x => x.startsWith('csrf_token='));
+            const csrf = cookie ? decodeURIComponent(cookie.split('=').slice(1).join('=')) : '';
+            const response = await fetch('/api/trading/mode', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-Token': csrf
+                },
+                body: JSON.stringify({mode: 'live', confirmation: 'ENABLE LIVE TRADING'})
+            });
+            return response.status;
+        }"""
+    )
+    assert live_status == 423
+
     csrf_status = page.evaluate(
         """async () => {
             const response = await fetch('/api/settings', {
@@ -178,7 +195,10 @@ def test_operator_journey_security_and_responsive_layout(
         assert layout["bodyWidth"] <= layout["viewportWidth"] + 1, (
             f"body overflow at {width}px: {layout}"
         )
-        for selector in (".topbar", ".hero-strip", ".metric-card", ".panel-card"):
+        for selector in (
+            ".topbar", ".hero-strip", ".metric-card", ".panel-card",
+            ".btn", "input", "select", ".mobile-dock",
+        ):
             for element in page.locator(selector).all():
                 if not element.is_visible():
                     continue

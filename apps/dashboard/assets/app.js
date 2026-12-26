@@ -69,7 +69,8 @@ function renderDashboard(data,secretStatus){
  renderVaultStatus(secretStatus||sys.secret_status||{});
  $("#liveGateState").textContent=sys.live_feature_enabled?"ON":"OFF";$("#liveWalletState").textContent=(secretStatus||sys.secret_status||{}).wallet_private_key?"YES":"NO";
  const vault=secretStatus||sys.secret_status||{},ready=!!sys.live_feature_enabled&&!!vault.wallet_private_key&&!!vault.base_rpc_url&&!!s.router_address&&!!s.quoter_address&&!!s.pool_address;
- $("#liveModeBtn").disabled=!ready;$("#liveLockBadge").textContent=ready?"READY":"LOCKED";
+ $("#liveModeBtn").disabled=!ready||s.trading_mode==="live";$("#liveLockBadge").textContent=ready?"READY":"LOCKED";
+ $("#paperModeBtn").hidden=s.trading_mode!=="live";
  renderEvents(data.events,$("#recentEvents"));$("#lastUpdated").textContent=new Date().toLocaleTimeString("fa-IR");
  $("#startBtn").disabled=!!s.automation_enabled;$("#stopBtn").disabled=!s.automation_enabled;$("#startBtn").textContent=s.automation_enabled?"● پایش فعال":"▶ شروع پایش";
  drawChart(data.candles||[]);
@@ -98,7 +99,7 @@ async function handleAuth(event){
 }
 function decimalFields(data,form){
  const decimals=["paper_initial_balance","paper_fee_bps","paper_slippage_bps","paper_gas_per_side","max_order_fraction","max_order_notional","max_asset_exposure","max_total_exposure","max_daily_loss","max_drawdown_fraction","min_pool_liquidity","max_slippage_bps","min_volume_ratio","max_atr_pct","max_realized_volatility","momentum_entry_threshold","momentum_exit_threshold"];
- const integers=["uniswap_fee_tier","max_market_data_age_ms","market_poll_interval_seconds","feature_fast_window","feature_slow_window","feature_momentum_window"];
+ const integers=["uniswap_fee_tier","max_market_data_age_ms","max_latest_candle_age_ms","market_poll_interval_seconds","feature_fast_window","feature_slow_window","feature_momentum_window","feature_atr_window","feature_volatility_window","feature_volume_window"];
  decimals.forEach(function(k){if(data[k]!==undefined)data[k]=String(data[k])});integers.forEach(function(k){if(data[k]!==undefined)data[k]=Number(data[k])});
  data.chain_id=8453;data.trading_mode=dashboardData.settings.trading_mode;data.automation_enabled=dashboardData.settings.automation_enabled;data.quote_currency="USDC";return data;
 }
@@ -184,6 +185,13 @@ function bindEvents(){
   catch(e){$("#vaultMessage").textContent=e.message}
  });
  $("#liveModeBtn").addEventListener("click",function(){$("#liveModal").hidden=false;$("#liveConfirmation").focus()});
+ $("#paperModeBtn").addEventListener("click",async function(){
+  if(!confirm("حالت اجرا به Paper بازگردد و Live disarm شود؟"))return;
+  try{
+   await api("/api/trading/mode",{method:"POST",body:JSON.stringify({mode:"paper"})});
+   await refresh();showToast("Paper mode فعال و Live disarm شد");
+  }catch(e){showToast(e.message,true)}
+ });
  $("#liveQuoteBtn").addEventListener("click",async function(){
   const amount=$("#liveAmount").value,side=$("#liveSide").value;
   if(!amount||Number(amount)<=0){showToast("مقدار ورودی معتبر وارد کنید",true);return}

@@ -502,10 +502,26 @@ def create_app(
         if account:
             from core.paper.ledger import PaperLedger
 
-            paper = PaperLedger(current_store).replay("default").__dict__
-            for key, value in list(paper.items()):
-                if hasattr(value, "to_eng_string"):
-                    paper[key] = str(value)
+            paper_state = PaperLedger(current_store).replay("default")
+            paper_equity = paper_state.equity_quote
+            paper = {
+                "account_id": paper_state.account_id,
+                "quote_currency": paper_state.quote_currency,
+                "cash_quote": str(paper_state.cash_quote),
+                "position_quantity": str(paper_state.position_quantity),
+                "position_cost_basis_quote": str(paper_state.position_cost_basis_quote),
+                "realized_pnl_quote": str(paper_state.realized_pnl_quote),
+                "total_fees_quote": str(paper_state.total_fees_quote),
+                "total_gas_quote": str(paper_state.total_gas_quote),
+                "last_mark_price_quote": (
+                    str(paper_state.last_mark_price_quote)
+                    if paper_state.last_mark_price_quote is not None
+                    else None
+                ),
+                "equity_quote": str(paper_equity) if paper_equity is not None else None,
+                "last_sequence": paper_state.last_sequence,
+                "last_event_hash": paper_state.last_event_hash,
+            }
         candles = []
         if settings.pool_address:
             try:

@@ -219,6 +219,9 @@ class BacktestEngine:
                 fast_window=settings.feature_fast_window,
                 slow_window=settings.feature_slow_window,
                 momentum_window=settings.feature_momentum_window,
+                atr_window=settings.feature_atr_window,
+                volatility_window=settings.feature_volatility_window,
+                volume_window=settings.feature_volume_window,
             ),
             strategy_parameters=MomentumParameters(
                 momentum_entry_threshold=float(settings.momentum_entry_threshold),
