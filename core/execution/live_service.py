@@ -54,7 +54,9 @@ class LiveTradeService:
         self.vault = vault
         self.settings = settings
 
-    def _require_armed(self, *, automatic: bool = False) -> None:
+    def _require_armed(
+        self, *, automatic: bool = False, require_risk_monitor: bool = True
+    ) -> None:
         if os.getenv("LIVE_TRADING_FEATURE_ENABLED", "false").lower() != "true":
             raise LiveTradeServiceError("Live execution is locked by the server kill switch")
         expires_at = self.store.get_setting("live_arm_expires_at_ms")
@@ -68,6 +70,17 @@ class LiveTradeService:
             raise LiveTradeServiceError("Live mode is not armed or its 15-minute arm lease expired")
         if automatic and not self.settings.automation_enabled:
             raise LiveTradeServiceError("Live automation is not enabled")
+        if require_risk_monitor:
+            heartbeat = self.store.get_setting("live_risk_monitor_heartbeat_ms")
+            max_age_ms = max(90_000, self.settings.market_poll_interval_seconds * 2_000)
+            if (
+                type(heartbeat) is not int
+                or heartbeat <= 0
+                or now - heartbeat > max_age_ms
+            ):
+                raise LiveTradeServiceError(
+                    "Live risk monitor heartbeat is stale; new transactions are locked"
+                )
 
     def _load_executor(self) -> UniswapV3BaseExecutor:
         encrypted_rpc = self.store.get_secret("BASE_RPC_URL")
@@ -192,21 +205,11 @@ class LiveTradeService:
             reduce_only = True
         proposed_total = proposed_asset
 
-        utc_day = datetime.fromtimestamp(now / 1000, tz=UTC).date().isoformat()
-        risk_key = "live_risk_state:" + quote.wallet_address.lower()
-        risk_state = self.store.get_setting(risk_key)
-        if not isinstance(risk_state, dict) or risk_state.get("utc_day") != utc_day:
-            risk_state = {
-                "utc_day": utc_day,
-                "day_start_equity": str(equity),
-                "peak_equity": str(equity),
-            }
-        day_start = Decimal(str(risk_state["day_start_equity"]))
-        peak = max(Decimal(str(risk_state["peak_equity"])), equity)
-        risk_state["peak_equity"] = str(peak)
-        self.store.put_setting(risk_key, risk_state, now)
-        daily_loss = max(Decimal("0"), day_start - equity)
-        drawdown = max(Decimal("0"), (peak - equity) / peak) if peak > 0 else Decimal("0")
+        daily_loss, drawdown = self._update_live_risk_state(
+            wallet_address=quote.wallet_address,
+            equity=equity,
+            now_ms=now,
+        )
 
         order_limit = min(
             self.settings.max_order_notional,
@@ -264,15 +267,90 @@ class LiveTradeService:
         return request, response, context
 
 
-    async def wallet_balances(self, *, automatic: bool = True) -> tuple[Decimal, Decimal]:
-        self._require_armed(automatic=automatic)
+    def _update_live_risk_state(
+        self, *, wallet_address: str, equity: Decimal, now_ms: int
+    ) -> tuple[Decimal, Decimal]:
+        if not equity.is_finite() or equity <= 0:
+            raise LiveTradeServiceError("Live wallet equity is not positive and finite")
+        utc_day = datetime.fromtimestamp(now_ms / 1000, tz=UTC).date().isoformat()
+        risk_key = "live_risk_state:" + wallet_address.lower()
+        risk_state = self.store.get_setting(risk_key)
+        if not isinstance(risk_state, dict) or risk_state.get("utc_day") != utc_day:
+            risk_state = {
+                "utc_day": utc_day,
+                "day_start_equity": str(equity),
+                "peak_equity": str(equity),
+            }
+        day_start = Decimal(str(risk_state["day_start_equity"]))
+        peak = max(Decimal(str(risk_state["peak_equity"])), equity)
+        risk_state["peak_equity"] = str(peak)
+        self.store.put_setting(risk_key, risk_state, now_ms)
+        self.store.put_setting("live_risk_monitor_heartbeat_ms", now_ms, now_ms)
+        daily_loss = max(Decimal("0"), day_start - equity)
+        drawdown = (
+            max(Decimal("0"), (peak - equity) / peak)
+            if peak > 0 else Decimal("0")
+        )
+        return daily_loss, drawdown
+
+    async def initialize_live_risk_baseline(self) -> dict[str, str]:
+        """Capture the wallet's starting mark-to-market before Live can be used."""
+        self._require_armed(require_risk_monitor=False)
+        executor = await asyncio.to_thread(self._load_executor)
+        try:
+            encrypted_rpc = self.store.get_secret("BASE_RPC_URL")
+            if not encrypted_rpc:
+                raise LiveTradeServiceError("Base RPC secret is missing")
+            snapshot = await self._snapshot(self.vault.decrypt(encrypted_rpc))
+            if snapshot.market_data_age_ms > min(self.settings.max_market_data_age_ms, 5_000):
+                raise LiveTradeServiceError("Base market snapshot is too stale to arm Live risk monitoring")
+            base_balance, quote_balance = await asyncio.gather(
+                asyncio.to_thread(executor.token_balance, self.settings.base_token_address),
+                asyncio.to_thread(executor.token_balance, self.settings.quote_token_address),
+            )
+            equity = Decimal(quote_balance) + Decimal(base_balance) * Decimal(
+                snapshot.price_quote_per_base
+            )
+            now = time.time_ns() // 1_000_000
+            self._update_live_risk_state(
+                wallet_address=executor.account.address,
+                equity=equity,
+                now_ms=now,
+            )
+            return {
+                "wallet_address": executor.account.address,
+                "equity_quote": str(equity),
+                "market_data_age_ms": str(snapshot.market_data_age_ms),
+            }
+        finally:
+            await asyncio.to_thread(executor.close)
+
+    async def wallet_balances(
+        self,
+        *,
+        automatic: bool = False,
+        mark_price: Decimal | None = None,
+    ) -> tuple[Decimal, Decimal]:
+        self._require_armed(
+            automatic=automatic, require_risk_monitor=False
+        )
         executor = await asyncio.to_thread(self._load_executor)
         try:
             base_balance, quote_balance = await asyncio.gather(
                 asyncio.to_thread(executor.token_balance, self.settings.base_token_address),
                 asyncio.to_thread(executor.token_balance, self.settings.quote_token_address),
             )
-            return Decimal(base_balance), Decimal(quote_balance)
+            base_value = Decimal(base_balance)
+            quote_value = Decimal(quote_balance)
+            if mark_price is not None:
+                if not mark_price.is_finite() or mark_price <= 0:
+                    raise LiveTradeServiceError("Live monitor received an invalid spot price")
+                self._update_live_risk_state(
+                    wallet_address=executor.account.address,
+                    equity=quote_value + base_value * mark_price,
+                    now_ms=time.time_ns() // 1_000_000,
+                )
+            return base_value, quote_value
         finally:
             await asyncio.to_thread(executor.close)
 
