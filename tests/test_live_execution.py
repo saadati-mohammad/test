@@ -324,8 +324,8 @@ def test_stale_live_risk_monitor_blocks_new_manual_transactions(monkeypatch) -> 
 
 def test_worker_keeps_live_risk_monitor_running_with_automation_stopped(tmp_path, monkeypatch) -> None:
     from apps.worker.runner import worker_cycle
-    from core.runtime_store import RuntimeStore
     from core.execution.live_service import LiveTradeService
+    from core.runtime_store import RuntimeStore
 
     now = time.time_ns() // 1_000_000
     store = RuntimeStore(f"sqlite:///{tmp_path / 'live-monitor-loop.sqlite3'}")
