@@ -53,7 +53,8 @@ def _decimal(value: str | Decimal, field: str, *, allow_zero: bool) -> Decimal:
     except (InvalidOperation, ValueError) as exc:
         raise LedgerError(f"{field} must be a valid decimal") from exc
     if not parsed.is_finite() or parsed < ZERO or (not allow_zero and parsed == ZERO):
-        raise LedgerError(f"{field} must be {'non-negative' if allow_zero else 'positive'} and finite")
+        qualifier = "non-negative" if allow_zero else "positive"
+        raise LedgerError(f"{field} must be {qualifier} and finite")
     return parsed
 
 
