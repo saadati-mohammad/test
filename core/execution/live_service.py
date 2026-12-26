@@ -470,16 +470,6 @@ class LiveTradeService:
                     raise LiveTradeServiceError(
                         "A legacy transaction attempt exists for this quote; inspect chain status before retrying"
                     )
-        for event in previous:
-            payload = event["payload"]
-            if payload.get("quote_id") == quote_id and event["event_type"] in {
-                "live_transaction_intent", "live_transaction_submitted",
-                "live_transaction_confirmed",
-            }:
-                raise LiveTradeServiceError(
-                    "A transaction attempt was already recorded for this quote; inspect its status before retrying"
-                )
-
         executor = await asyncio.to_thread(self._load_executor)
         try:
             fresh = await asyncio.to_thread(
@@ -636,16 +626,17 @@ class LiveTradeService:
         existing = self.store.live_execution(f"signal:{signal_id}")
         if existing is not None and existing["state"] != "aborted":
             return {"status": "intent_unresolved_or_submitted", "retryable": False}
-        for event in self.store.latest_events(500):
-            payload = event["payload"]
-            if (
-                payload.get("signal_id") == signal_id
-                and event["event_type"] in {
-                    "live_transaction_intent", "live_transaction_submitted",
-                    "live_transaction_confirmed",
-                }
-            ):
-                return {"status": "intent_unresolved_or_submitted", "retryable": False}
+        if existing is None:
+            for event in self.store.latest_events(500):
+                payload = event["payload"]
+                if (
+                    payload.get("signal_id") == signal_id
+                    and event["event_type"] in {
+                        "live_transaction_intent", "live_transaction_submitted",
+                        "live_transaction_confirmed",
+                    }
+                ):
+                    return {"status": "intent_unresolved_or_submitted", "retryable": False}
         executor = await asyncio.to_thread(self._load_executor)
         try:
             encrypted_rpc = self.store.get_secret("BASE_RPC_URL")

@@ -430,9 +430,12 @@ async def worker_cycle(store: RuntimeStore, vault: SecretVault) -> int:
 
     if not settings.automation_enabled:
         return 15
+    live_arm_expiry = store.get_setting("live_arm_expires_at_ms")
     if settings.trading_mode == "live" and (
         os.getenv("LIVE_TRADING_FEATURE_ENABLED", "false").lower() != "true"
         or store.get_setting("live_armed") is not True
+        or type(live_arm_expiry) is not int
+        or live_arm_expiry <= now
     ):
         _event(store, "live_execution_blocked", {"reason": "live_server_gate_not_armed"}, "critical")
         return max(30, settings.market_poll_interval_seconds)

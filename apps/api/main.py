@@ -39,6 +39,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DASHBOARD_DIR = ROOT / "apps" / "dashboard"
 SESSION_COOKIE = "crypto_agent_session"
 SESSION_LIFETIME_MS = 8 * 60 * 60 * 1000
+LIVE_ARM_WINDOW_MS = 15 * 60 * 1000
 
 
 class BootstrapRequest(BaseModel):
@@ -481,11 +482,17 @@ def create_app(
                 raise HTTPException(status_code=503, detail="خزانه امن قابل رمزگشایی نیست.") from exc
             if payload.confirmation != "ENABLE LIVE TRADING":
                 raise HTTPException(status_code=422, detail="عبارت تأیید Live صحیح نیست.")
-            current_store.put_setting("live_armed", True, _now_ms())
+            armed_at = _now_ms()
+            current_store.put_setting("live_armed", True, armed_at)
+            current_store.put_setting(
+                "live_arm_expires_at_ms", armed_at + LIVE_ARM_WINDOW_MS, armed_at
+            )
             settings = settings.model_copy(update={"trading_mode": "live"})
             _event(current_store, "live_mode_armed", {"operator": request.state.operator}, "critical")
         else:
-            current_store.put_setting("live_armed", False, _now_ms())
+            disarmed_at = _now_ms()
+            current_store.put_setting("live_armed", False, disarmed_at)
+            current_store.put_setting("live_arm_expires_at_ms", 0, disarmed_at)
             settings = settings.model_copy(
                 update={"trading_mode": "paper", "automation_enabled": False}
             )
@@ -503,15 +510,20 @@ def create_app(
         action = payload.action
         if action == "start":
             if settings.trading_mode == "live":
+                arm_expiry = current_store.get_setting("live_arm_expires_at_ms")
                 if (
                     os.getenv("LIVE_TRADING_FEATURE_ENABLED", "false").lower() != "true"
                     or current_store.get_setting("live_armed") is not True
+                    or type(arm_expiry) is not int
+                    or arm_expiry <= _now_ms()
                 ):
                     raise HTTPException(status_code=423, detail="Live mode در وضعیت امن قفل شده است.")
             settings = settings.model_copy(update={"automation_enabled": True})
         elif action in {"stop", "kill"}:
             settings = settings.model_copy(update={"automation_enabled": False, "trading_mode": "paper"})
-            current_store.put_setting("live_armed", False, _now_ms())
+            disarmed_at = _now_ms()
+            current_store.put_setting("live_armed", False, disarmed_at)
+            current_store.put_setting("live_arm_expires_at_ms", 0, disarmed_at)
         elif action == "pause":
             current_store.put_setting("risk_paused", True, _now_ms())
         elif action == "resume":
@@ -599,6 +611,7 @@ def create_app(
                 "worker_error": current_store.get_setting("worker_last_error"),
                 "live_feature_enabled": os.getenv("LIVE_TRADING_FEATURE_ENABLED", "false").lower() == "true",
                 "live_armed": current_store.get_setting("live_armed") is True,
+                "live_arm_expires_at_ms": current_store.get_setting("live_arm_expires_at_ms"),
                 "secret_status": {
                     "base_rpc_url": "BASE_RPC_URL" in secrets_set,
                     "wallet_private_key": "WALLET_PRIVATE_KEY" in secrets_set,
