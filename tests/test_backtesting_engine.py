@@ -226,3 +226,20 @@ def test_runtime_settings_factory_uses_dynamic_configuration() -> None:
     assert engine.config.max_order_notional == Decimal("25")
     assert engine.config.taker_fee_bps == Decimal("12")
     assert engine.feature_config.slow_window == 12
+
+
+
+def test_out_of_sample_report_bounds_and_benchmark_start_at_test_window() -> None:
+    candles = history()
+    start_index = 60
+    engine = _scenario_engine()
+    report = engine.run(candles, evaluation_start_index=start_index)
+
+    assert report.start_at_ms == candles[start_index].bucket_start_ms
+    assert report.bars_used == len(candles) - start_index
+    assert report.config["evaluation_start_index"] == start_index
+    assert report.config["training_warmup_bars"] == start_index
+    assert report.config["evaluation_start_at_ms"] == candles[start_index].bucket_start_ms
+    expected_benchmark = engine._buy_and_hold_return(candles[start_index], candles[-1])
+    assert report.metrics.buy_and_hold_return_fraction == expected_benchmark
+    assert all(fill.executed_at_ms >= report.start_at_ms for fill in report.fills)

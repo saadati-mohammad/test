@@ -497,6 +497,9 @@ class BacktestEngine:
             key: str(value) if isinstance(value, Decimal) else value
             for key, value in asdict(cfg).items()
         }
+        config_payload["evaluation_start_index"] = evaluation_start_index
+        config_payload["training_warmup_bars"] = evaluation_start_index
+        config_payload["evaluation_start_at_ms"] = first.bucket_start_ms
         metrics = BacktestMetrics(
             initial_equity_quote=_money(initial),
             final_equity_quote=_money(final_equity),
