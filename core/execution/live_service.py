@@ -22,7 +22,6 @@ from core.contracts.v1 import (
     RiskEngineLimitsV2,
 )
 from core.execution.uniswap_v3 import (
-    LiveExecutionError,
     SwapQuote,
     TransactionResult,
     UniswapV3BaseExecutor,

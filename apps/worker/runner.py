@@ -17,7 +17,6 @@ from uuid import uuid4
 
 from core.app_settings import RuntimeSettings
 from core.contracts.v1 import (
-    RejectReason,
     RiskCheckRequestV2,
     RiskEngineIntentV2,
     RiskEngineLimitsV2,
@@ -322,7 +321,7 @@ async def _process_new_candle(
         store.put_setting("worker_last_processed_candle_id", str(latest.candle_id), now)
         return
 
-    if not store.get_setting("live_armed") is False and settings.trading_mode == "paper":
+    if store.get_setting("live_armed") is not False and settings.trading_mode == "paper":
         # Clear an old arm-state when returning to paper; no trade path reads it.
         store.put_setting("live_armed", False, now)
 

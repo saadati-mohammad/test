@@ -3,25 +3,24 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import os
 import secrets
 import time
 from collections import defaultdict, deque
 from collections.abc import AsyncIterator
-from decimal import Decimal
 from contextlib import asynccontextmanager
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Literal, cast
 
+from eth_account import Account
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from starlette.middleware.base import RequestResponseEndpoint
 from pydantic import BaseModel, ConfigDict, Field
-from eth_account import Account
+from starlette.middleware.base import RequestResponseEndpoint
 
 from core.app_settings import RuntimeSettings
 from core.runtime_store import RuntimeStore, RuntimeStoreError

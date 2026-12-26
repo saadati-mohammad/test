@@ -468,7 +468,7 @@ class MarketDataStore:
         )
         previous_hash = "0" * 64
         event_hash = hashlib.sha256(
-            f"{account_id}|1|{created_at_ms}|account_opened|{payload_json}|{previous_hash}".encode("utf-8")
+            f"{account_id}|1|{created_at_ms}|account_opened|{payload_json}|{previous_hash}".encode()
         ).hexdigest()
         try:
             self._connection.execute("BEGIN IMMEDIATE")
@@ -527,7 +527,7 @@ class MarketDataStore:
             sequence = int(latest["sequence"]) + 1
             previous_hash = str(latest["event_hash"])
             event_hash = hashlib.sha256(
-                f"{account_id}|{sequence}|{occurred_at_ms}|{event_type}|{payload_json}|{previous_hash}".encode("utf-8")
+                f"{account_id}|{sequence}|{occurred_at_ms}|{event_type}|{payload_json}|{previous_hash}".encode()
             ).hexdigest()
             self._connection.execute(
                 """INSERT INTO paper_events

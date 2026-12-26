@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 
 from core.execution.uniswap_v3 import (
     LiveExecutionError,
+    UniswapV3BaseExecutor,
     checksum_address,
     decimal_to_raw,
     raw_to_decimal,
@@ -36,8 +38,6 @@ def test_address_is_normalized_and_zero_address_is_rejected() -> None:
 
 def test_live_executor_is_locked_by_default(monkeypatch) -> None:
     monkeypatch.setenv("LIVE_TRADING_FEATURE_ENABLED", "false")
-    from core.execution.uniswap_v3 import UniswapV3BaseExecutor
-
     with pytest.raises(LiveExecutionError, match="kill switch"):
         UniswapV3BaseExecutor(
             rpc_url="https://rpc.example.invalid",
@@ -159,7 +159,6 @@ def test_signed_hash_persistence_failure_prevents_rpc_broadcast() -> None:
 
 
 def test_transaction_fee_policy_never_exceeds_owner_cap() -> None:
-    from types import SimpleNamespace
     from core.execution.uniswap_v3 import UniswapV3BaseExecutor
 
     executor = object.__new__(UniswapV3BaseExecutor)

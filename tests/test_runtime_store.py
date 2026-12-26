@@ -1,7 +1,15 @@
 from __future__ import annotations
 
+import pytest
+
 from core.runtime_store import RuntimeStore
-from core.security import SecretVault, hash_password, token_hash, verify_password
+from core.security import (
+    SecretVault,
+    SecurityConfigurationError,
+    hash_password,
+    token_hash,
+    verify_password,
+)
 
 
 def test_runtime_store_settings_secrets_events_and_sessions(tmp_path) -> None:
@@ -119,8 +127,5 @@ def test_vault_rejects_wrong_master_secret() -> None:
         "0x" + "1" * 64
     )
     vault = SecretVault("second-test-master-secret-with-more-than-32-bytes")
-    import pytest
-    from core.security import SecurityConfigurationError
-
     with pytest.raises(SecurityConfigurationError):
         vault.decrypt(encrypted)

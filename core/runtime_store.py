@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-import secrets
 import sqlite3
+from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
 
@@ -604,7 +604,7 @@ class RuntimeStore:
         )
         previous_hash = "0" * 64
         event_hash = hashlib.sha256(
-            f"{account_id}|1|{created_at_ms}|account_opened|{payload_json}|{previous_hash}".encode("utf-8")
+            f"{account_id}|1|{created_at_ms}|account_opened|{payload_json}|{previous_hash}".encode()
         ).hexdigest()
         with self._connection() as conn:
             conn.execute(
@@ -656,7 +656,7 @@ class RuntimeStore:
             sequence = int(latest["sequence"]) + 1
             previous_hash = str(latest["event_hash"])
             event_hash = hashlib.sha256(
-                f"{account_id}|{sequence}|{occurred_at_ms}|{event_type}|{payload_json}|{previous_hash}".encode("utf-8")
+                f"{account_id}|{sequence}|{occurred_at_ms}|{event_type}|{payload_json}|{previous_hash}".encode()
             ).hexdigest()
             conn.execute(
                 self._sql(

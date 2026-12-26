@@ -9,13 +9,12 @@ from __future__ import annotations
 
 import os
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation, ROUND_DOWN
+from decimal import ROUND_DOWN, Decimal, InvalidOperation
 from typing import Any, cast
 
 from web3 import HTTPProvider, Web3
-from collections.abc import Callable
-
 from web3.exceptions import TimeExhausted
 from web3.types import TxReceipt
 
