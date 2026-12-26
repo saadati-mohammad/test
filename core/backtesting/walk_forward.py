@@ -9,6 +9,7 @@ from typing import Any
 
 from core.backtesting.engine import BacktestEngine, BacktestInputError, BacktestReport
 from core.contracts.v1 import OhlcvCandle
+from core.strategies.registry import strategy_version
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,7 +97,11 @@ def run_walk_forward(
     median_return = statistics.median(returns)
     return WalkForwardReport(
         method="expanding-window, sequential out-of-sample",
-        parameter_policy="fixed baseline parameters; no fitting or selection on test windows",
+        parameter_policy=(
+            f"fixed parameters for strategy '{engine.config.strategy_id}' "
+            f"(version {strategy_version(engine.config.strategy_id)}); "
+            "no fitting or selection on test windows"
+        ),
         total_bars=len(history),
         training_bars_initial=training_bars,
         test_bars_per_fold=test_bars,
