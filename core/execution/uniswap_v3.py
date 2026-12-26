@@ -330,6 +330,7 @@ class UniswapV3BaseExecutor:
         self,
         function: Any,
         on_broadcast: Callable[[str], None] | None = None,
+        on_signed: Callable[[str], None] | None = None,
     ) -> TransactionResult:
         nonce = int(
             self.web3.eth.get_transaction_count(self.account.address, "pending")
@@ -355,18 +356,39 @@ class UniswapV3BaseExecutor:
             **fees,
         })
         signed = self.account.sign_transaction(transaction)
+        signed_hash = "0x" + bytes(self.web3.keccak(signed.raw_transaction)).hex()
+        if on_signed is not None:
+            try:
+                # A persistence failure here aborts before the transaction can reach the network.
+                on_signed(signed_hash)
+            except Exception as exc:
+                raise LiveExecutionError(
+                    "could not persist signed transaction hash; broadcast was not attempted"
+                ) from exc
         try:
             tx_hash = self.web3.eth.send_raw_transaction(signed.raw_transaction)
             tx_hash_hex = tx_hash.hex()
+            if not tx_hash_hex.startswith("0x"):
+                tx_hash_hex = "0x" + tx_hash_hex
+            if tx_hash_hex.lower() != signed_hash.lower():
+                raise LiveExecutionError(
+                    "RPC returned a transaction hash different from the locally signed hash"
+                )
             if on_broadcast is not None:
                 on_broadcast(tx_hash_hex)
             receipt: TxReceipt = self.web3.eth.wait_for_transaction_receipt(
                 tx_hash, timeout=120
             )
         except TimeExhausted as exc:
-            raise LiveExecutionError("transaction receipt timeout; verify chain status before retrying") from exc
+            raise LiveExecutionError(
+                "transaction receipt timeout; inspect the persisted hash before any retry"
+            ) from exc
+        except LiveExecutionError:
+            raise
         except Exception as exc:
-            raise LiveExecutionError("transaction broadcast or receipt retrieval failed") from exc
+            raise LiveExecutionError(
+                "transaction broadcast or receipt retrieval failed; inspect the persisted hash"
+            ) from exc
         status = int(receipt["status"])
         result = TransactionResult(
             transaction_hash=tx_hash_hex,
@@ -385,6 +407,7 @@ class UniswapV3BaseExecutor:
         self,
         quote: SwapQuote,
         on_broadcast: Callable[[str], None] | None = None,
+        on_signed: Callable[[str], None] | None = None,
     ) -> TransactionResult | None:
         """Approve only the exact input amount. No unlimited approval is ever issued."""
         if quote.wallet_address.lower() != self.account.address.lower():
@@ -394,12 +417,15 @@ class UniswapV3BaseExecutor:
             return None
         token = self.token_contract(quote.token_in)
         function = token.functions.approve(self.router_address, quote.amount_in_raw)
-        return self._send_transaction(function, on_broadcast=on_broadcast)
+        return self._send_transaction(
+            function, on_broadcast=on_broadcast, on_signed=on_signed
+        )
 
     def execute_swap(
         self,
         quote: SwapQuote,
         on_broadcast: Callable[[str], None] | None = None,
+        on_signed: Callable[[str], None] | None = None,
     ) -> TransactionResult:
         """Execute a fresh quote only after the required exact allowance exists."""
         if os.getenv("LIVE_TRADING_FEATURE_ENABLED", "false").lower() != "true":
@@ -426,7 +452,9 @@ class UniswapV3BaseExecutor:
             quote.minimum_amount_out_raw,
             0,
         ))
-        return self._send_transaction(function, on_broadcast=on_broadcast)
+        return self._send_transaction(
+            function, on_broadcast=on_broadcast, on_signed=on_signed
+        )
 
     def close(self) -> None:
         provider = getattr(self.web3, "provider", None)

@@ -52,8 +52,15 @@ class LiveTradeService:
     def _require_armed(self, *, automatic: bool = False) -> None:
         if os.getenv("LIVE_TRADING_FEATURE_ENABLED", "false").lower() != "true":
             raise LiveTradeServiceError("Live execution is locked by the server kill switch")
-        if self.settings.trading_mode != "live" or self.store.get_setting("live_armed") is not True:
-            raise LiveTradeServiceError("Live mode is not armed")
+        expires_at = self.store.get_setting("live_arm_expires_at_ms")
+        now = time.time_ns() // 1_000_000
+        if (
+            self.settings.trading_mode != "live"
+            or self.store.get_setting("live_armed") is not True
+            or type(expires_at) is not int
+            or expires_at <= now
+        ):
+            raise LiveTradeServiceError("Live mode is not armed or its 15-minute arm lease expired")
         if automatic and not self.settings.automation_enabled:
             raise LiveTradeServiceError("Live automation is not enabled")
 
@@ -328,19 +335,23 @@ class LiveTradeService:
     ) -> dict[str, Any]:
         self._require_armed()
         pending = self._load_pending(owner, quote_id)
-        executor = await asyncio.to_thread(self._load_executor)
+        quote = self._quote_from_payload(pending)
+        operation_id = f"approval:{quote_id}"
+        now = time.time_ns() // 1_000_000
+        if not self.store.claim_live_execution(
+            operation_id=operation_id,
+            quote_id=quote_id,
+            owner=owner,
+            operation="approval",
+            created_at_ms=now,
+        ):
+            raise LiveTradeServiceError(
+                "An approval operation is already claimed or unresolved; reconcile it before retrying"
+            )
+
+        executor: UniswapV3BaseExecutor | None = None
         try:
-            quote = self._quote_from_payload(pending)
-            prior = self.store.latest_events(500)
-            if any(
-                event["event_type"] == "live_allowance_intent"
-                and event["payload"].get("quote_id") == quote_id
-                for event in prior
-            ):
-                raise LiveTradeServiceError(
-                    "An approval attempt was already recorded for this quote; inspect its status"
-                )
-            now = time.time_ns() // 1_000_000
+            executor = await asyncio.to_thread(self._load_executor)
             self.store.insert_event(
                 event_id=secrets.token_hex(16),
                 event_type="live_allowance_intent",
@@ -354,24 +365,42 @@ class LiveTradeService:
                 },
             )
 
+            def on_signed(tx_hash: str) -> None:
+                self.store.update_live_execution(
+                    operation_id=operation_id,
+                    state="broadcast_pending",
+                    transaction_hash=tx_hash,
+                    updated_at_ms=time.time_ns() // 1_000_000,
+                )
+
             def on_broadcast(tx_hash: str) -> None:
+                submitted_at = time.time_ns() // 1_000_000
+                self.store.update_live_execution(
+                    operation_id=operation_id,
+                    state="submitted",
+                    transaction_hash=tx_hash,
+                    updated_at_ms=submitted_at,
+                )
                 self.store.insert_event(
                     event_id=secrets.token_hex(16),
                     event_type="live_allowance_submitted",
                     severity="critical",
-                    occurred_at_ms=time.time_ns() // 1_000_000,
+                    occurred_at_ms=submitted_at,
                     payload={"quote_id": quote_id, "transaction_hash": tx_hash},
                 )
 
             result = await asyncio.to_thread(
-                executor.approve_exact, quote, on_broadcast
+                executor.approve_exact,
+                quote,
+                on_broadcast=on_broadcast,
+                on_signed=on_signed,
             )
             tx_hash = result.transaction_hash if result else None
             self.store.insert_event(
                 event_id=secrets.token_hex(16),
                 event_type="live_allowance_approved" if result else "live_allowance_already_sufficient",
                 severity="critical" if result else "warning",
-                occurred_at_ms=now,
+                occurred_at_ms=time.time_ns() // 1_000_000,
                 payload={
                     "quote_id": quote_id,
                     "token": quote.token_in,
@@ -379,6 +408,12 @@ class LiveTradeService:
                     "approved_raw_amount": quote.amount_in_raw,
                     "transaction_hash": tx_hash,
                 },
+            )
+            self.store.update_live_execution(
+                operation_id=operation_id,
+                state="confirmed" if result else "already_sufficient",
+                transaction_hash=tx_hash,
+                updated_at_ms=time.time_ns() // 1_000_000,
             )
             pending["allowance_sufficient"] = True
             pending["approval_transaction_hash"] = tx_hash
@@ -389,8 +424,23 @@ class LiveTradeService:
                 "already_sufficient": result is None,
                 "exact_amount": quote.amount_in,
             }
+        except Exception:
+            claim = self.store.live_execution(operation_id)
+            if claim is not None and claim["state"] == "claimed":
+                try:
+                    self.store.update_live_execution(
+                        operation_id=operation_id,
+                        state="aborted",
+                        transaction_hash=None,
+                        updated_at_ms=time.time_ns() // 1_000_000,
+                    )
+                except Exception:
+                    # An unavailable store must keep the operation locked, never make it replayable.
+                    pass
+            raise
         finally:
-            await asyncio.to_thread(executor.close)
+            if executor is not None:
+                await asyncio.to_thread(executor.close)
 
     async def execute_quote(
         self,
@@ -400,13 +450,26 @@ class LiveTradeService:
         confirmation: str,
         signal_id: str | None = None,
         automatic: bool = False,
+        idempotency_key: str | None = None,
     ) -> dict[str, Any]:
         self._require_armed(automatic=automatic)
         if not automatic and confirmation != "EXECUTE REAL SWAP":
             raise LiveTradeServiceError("Exact live transaction confirmation is required")
         pending = self._load_pending(owner, quote_id)
         quote = self._quote_from_payload(pending)
+        operation_id = idempotency_key or f"swap:{quote_id}"
         previous = self.store.latest_events(500)
+        existing_claim = self.store.live_execution(operation_id)
+        if existing_claim is None:
+            for event in previous:
+                payload = event["payload"]
+                if payload.get("quote_id") == quote_id and event["event_type"] in {
+                    "live_transaction_intent", "live_transaction_submitted",
+                    "live_transaction_confirmed",
+                }:
+                    raise LiveTradeServiceError(
+                        "A legacy transaction attempt exists for this quote; inspect chain status before retrying"
+                    )
         for event in previous:
             payload = event["payload"]
             if payload.get("quote_id") == quote_id and event["event_type"] in {
@@ -455,6 +518,16 @@ class LiveTradeService:
                 raise LiveTradeServiceError("Exact token approval is still required")
 
             now = time.time_ns() // 1_000_000
+            if not self.store.claim_live_execution(
+                operation_id=operation_id,
+                quote_id=quote_id,
+                owner=owner,
+                operation="signal" if idempotency_key else "swap",
+                created_at_ms=now,
+            ):
+                raise LiveTradeServiceError(
+                    "A transaction operation is already claimed or unresolved; reconcile it before retrying"
+                )
             intent_id = secrets.token_hex(16)
             self.store.insert_event(
                 event_id=intent_id,
@@ -472,12 +545,27 @@ class LiveTradeService:
                 },
             )
 
+            def on_signed(tx_hash: str) -> None:
+                self.store.update_live_execution(
+                    operation_id=operation_id,
+                    state="broadcast_pending",
+                    transaction_hash=tx_hash,
+                    updated_at_ms=time.time_ns() // 1_000_000,
+                )
+
             def on_broadcast(tx_hash: str) -> None:
+                submitted_at = time.time_ns() // 1_000_000
+                self.store.update_live_execution(
+                    operation_id=operation_id,
+                    state="submitted",
+                    transaction_hash=tx_hash,
+                    updated_at_ms=submitted_at,
+                )
                 self.store.insert_event(
                     event_id=secrets.token_hex(16),
                     event_type="live_transaction_submitted",
                     severity="critical",
-                    occurred_at_ms=time.time_ns() // 1_000_000,
+                    occurred_at_ms=submitted_at,
                     payload={
                         "quote_id": quote_id,
                         "signal_id": signal_id or pending.get("signal_id"),
@@ -488,7 +576,10 @@ class LiveTradeService:
                 )
 
             result: TransactionResult = await asyncio.to_thread(
-                executor.execute_swap, fresh, on_broadcast
+                executor.execute_swap,
+                fresh,
+                on_broadcast=on_broadcast,
+                on_signed=on_signed,
             )
             confirmed_at = time.time_ns() // 1_000_000
             self.store.insert_event(
@@ -506,6 +597,12 @@ class LiveTradeService:
                     "status": result.status,
                 },
             )
+            self.store.update_live_execution(
+                operation_id=operation_id,
+                state="confirmed",
+                transaction_hash=result.transaction_hash,
+                updated_at_ms=confirmed_at,
+            )
             self.store.put_setting(self._pending_key(owner), None, confirmed_at)
             return {
                 "confirmed": True,
@@ -514,6 +611,20 @@ class LiveTradeService:
                 "gas_used": result.gas_used,
                 "effective_gas_price_wei": result.effective_gas_price_wei,
             }
+        except Exception:
+            claim = self.store.live_execution(operation_id)
+            if claim is not None and claim["state"] == "claimed":
+                try:
+                    self.store.update_live_execution(
+                        operation_id=operation_id,
+                        state="aborted",
+                        transaction_hash=None,
+                        updated_at_ms=time.time_ns() // 1_000_000,
+                    )
+                except Exception:
+                    # If the store is unavailable, keep the operation locked from replay.
+                    pass
+            raise
         finally:
             await asyncio.to_thread(executor.close)
 
@@ -522,6 +633,9 @@ class LiveTradeService:
     ) -> dict[str, Any]:
         """One risk-checked worker order; durable broadcast event prevents retries."""
         self._require_armed(automatic=True)
+        existing = self.store.live_execution(f"signal:{signal_id}")
+        if existing is not None and existing["state"] != "aborted":
+            return {"status": "intent_unresolved_or_submitted", "retryable": False}
         for event in self.store.latest_events(500):
             payload = event["payload"]
             if (
@@ -578,5 +692,6 @@ class LiveTradeService:
             confirmation="",
             signal_id=signal_id,
             automatic=True,
+            idempotency_key=f"signal:{signal_id}",
         )
         return {"status": "confirmed", "retryable": False, **result}

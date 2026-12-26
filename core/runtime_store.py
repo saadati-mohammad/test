@@ -123,6 +123,12 @@ class RuntimeStore:
             )""",
             """CREATE INDEX IF NOT EXISTS idx_runtime_paper_events
                 ON paper_events (account_id, occurred_at_ms, sequence)""",
+            """CREATE TABLE IF NOT EXISTS live_execution_claims (
+                operation_id TEXT PRIMARY KEY, quote_id TEXT NOT NULL, owner TEXT NOT NULL,
+                operation TEXT NOT NULL, state TEXT NOT NULL, transaction_hash TEXT,
+                created_at_ms BIGINT NOT NULL, updated_at_ms BIGINT NOT NULL
+            )""",
+            "CREATE INDEX IF NOT EXISTS idx_live_execution_quote ON live_execution_claims (quote_id)",
         ]
         with self._connection() as conn:
             for statement in statements:
@@ -330,6 +336,102 @@ class RuntimeStore:
             }
             for row in rows
         ]
+
+    def claim_live_execution(
+        self,
+        *,
+        operation_id: str,
+        quote_id: str,
+        owner: str,
+        operation: str,
+        created_at_ms: int,
+    ) -> bool:
+        """Atomically claim a live operation; only a proven pre-sign abort is retryable."""
+        if (
+            not operation_id
+            or len(operation_id) > 256
+            or not quote_id
+            or len(quote_id) > 128
+            or not owner
+            or len(owner) > 128
+            or operation not in {"swap", "signal", "approval"}
+            or type(created_at_ms) is not int
+            or created_at_ms <= 0
+        ):
+            raise ValueError("live execution claim metadata is invalid")
+        with self._connection() as conn:
+            cursor = conn.execute(
+                self._sql(
+                    "INSERT INTO live_execution_claims "
+                    "(operation_id, quote_id, owner, operation, state, transaction_hash, "
+                    "created_at_ms, updated_at_ms) "
+                    "VALUES (%s, %s, %s, %s, 'claimed', NULL, %s, %s) "
+                    "ON CONFLICT(operation_id) DO UPDATE SET "
+                    "quote_id = excluded.quote_id, owner = excluded.owner, "
+                    "operation = excluded.operation, state = 'claimed', "
+                    "transaction_hash = NULL, updated_at_ms = excluded.updated_at_ms "
+                    "WHERE live_execution_claims.state = 'aborted'"
+                ),
+                (operation_id, quote_id, owner, operation, created_at_ms, created_at_ms),
+            )
+            return cursor.rowcount == 1
+
+    def update_live_execution(
+        self,
+        *,
+        operation_id: str,
+        state: str,
+        transaction_hash: str | None,
+        updated_at_ms: int,
+    ) -> None:
+        """Persist a transaction hash and enforce monotonic state transitions."""
+        transitions = {
+            "broadcast_pending": ("claimed",),
+            "submitted": ("broadcast_pending",),
+            "confirmed": ("submitted",),
+            "reverted": ("submitted",),
+            "reconciliation_required": ("broadcast_pending", "submitted"),
+            "already_sufficient": ("claimed",),
+            "aborted": ("claimed",),
+        }
+        if (
+            not operation_id
+            or state not in transitions
+            or type(updated_at_ms) is not int
+            or updated_at_ms <= 0
+        ):
+            raise ValueError("live execution update is invalid")
+        if transaction_hash is not None and (
+            len(transaction_hash) != 66
+            or not transaction_hash.startswith("0x")
+            or any(char not in "0123456789abcdefABCDEF" for char in transaction_hash[2:])
+        ):
+            raise ValueError("transaction hash must be a 32-byte hex hash")
+        allowed = transitions[state]
+        placeholders = ", ".join(["%s"] * len(allowed))
+        statement = (
+            "UPDATE live_execution_claims SET state = %s, transaction_hash = %s, "
+            f"updated_at_ms = %s WHERE operation_id = %s AND state IN ({placeholders})"
+        )
+        with self._connection() as conn:
+            cursor = conn.execute(
+                self._sql(statement),
+                (state, transaction_hash, updated_at_ms, operation_id, *allowed),
+            )
+            if cursor.rowcount != 1:
+                raise RuntimeStoreError("live execution claim is missing or state transition is invalid")
+
+    def live_execution(self, operation_id: str) -> dict[str, Any] | None:
+        with self._connection() as conn:
+            row = conn.execute(
+                self._sql(
+                    "SELECT operation_id, quote_id, owner, operation, state, transaction_hash, "
+                    "created_at_ms, updated_at_ms FROM live_execution_claims "
+                    "WHERE operation_id = %s"
+                ),
+                (operation_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
 
     def save_snapshot(self, snapshot: dict[str, Any]) -> None:
         snapshot_id = str(uuid5(NAMESPACE_URL, json.dumps(snapshot, sort_keys=True)))
