@@ -8,10 +8,36 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
+from typing import Any, Protocol
 from uuid import uuid4
 
 from core.contracts.v1 import RiskCheckRequestV2, RiskCheckResponseV2
-from core.storage.sqlite import MarketDataStore
+
+
+class PaperLedgerStore(Protocol):
+    def create_paper_account(
+        self,
+        *,
+        account_id: str,
+        quote_currency: str,
+        initial_cash_quote: str,
+        config_hash: str,
+        created_at_ms: int,
+    ) -> dict[str, Any]: ...
+
+    def append_paper_event(
+        self,
+        *,
+        account_id: str,
+        occurred_at_ms: int,
+        event_type: str,
+        payload: dict[str, Any],
+    ) -> dict[str, Any]: ...
+
+    def paper_account(self, account_id: str) -> dict[str, Any] | None: ...
+
+    def paper_events(self, account_id: str) -> list[dict[str, Any]]: ...
+
 
 ZERO = Decimal("0")
 
@@ -53,7 +79,8 @@ def _decimal(value: str | Decimal, field: str, *, allow_zero: bool) -> Decimal:
     except (InvalidOperation, ValueError) as exc:
         raise LedgerError(f"{field} must be a valid decimal") from exc
     if not parsed.is_finite() or parsed < ZERO or (not allow_zero and parsed == ZERO):
-        raise LedgerError(f"{field} must be {'non-negative' if allow_zero else 'positive'} and finite")
+        qualifier = "non-negative" if allow_zero else "positive"
+        raise LedgerError(f"{field} must be {qualifier} and finite")
     return parsed
 
 
@@ -72,7 +99,7 @@ class PaperLedger:
     """Append-only account ledger requiring a matching approved Risk V2 decision."""
 
     def __init__(
-        self, store: MarketDataStore, *, clock_ms: Callable[[], int] | None = None
+        self, store: PaperLedgerStore, *, clock_ms: Callable[[], int] | None = None
     ) -> None:
         self.store = store
         self._clock_ms = clock_ms or (lambda: time.time_ns() // 1_000_000)

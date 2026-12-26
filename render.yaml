@@ -1,0 +1,38 @@
+services:
+  - type: web
+    name: atlas-crypto-agent
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeployTrigger: checksPass
+    healthCheckPath: /readyz
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: atlas-crypto-agent-db
+          property: connectionString
+      - key: APP_ENCRYPTION_KEY
+        generateValue: true
+      - key: ADMIN_BOOTSTRAP_TOKEN
+        generateValue: true
+      - key: LIVE_TRADING_FEATURE_ENABLED
+        value: "false"
+      - key: RUN_WORKER
+        value: "true"
+      - key: RISK_ENGINE_PATH
+        value: /usr/local/bin/risk-engine
+      - key: LOG_LEVEL
+        value: INFO
+
+databases:
+  - name: atlas-crypto-agent-db
+    databaseName: atlas_agent
+    user: atlas_agent
+    plan: free
+    region: frankfurt
+    ipAllowList: []

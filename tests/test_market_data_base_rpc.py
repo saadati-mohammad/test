@@ -6,7 +6,7 @@ from decimal import Decimal
 import httpx
 import pytest
 
-from core.market_data.base_rpc import BaseRpcError, BaseV3PoolProvider
+from core.market_data.base_rpc import BaseRpcError, BaseV3RpcProvider
 
 POOL = "0x0000000000000000000000000000000000000011"
 BASE = "0x0000000000000000000000000000000000000022"
@@ -54,7 +54,12 @@ def test_base_rpc_reads_block_pinned_v3_pool_snapshot() -> None:
             data = body["params"][0]["data"]
             selector = data[:10]
             if selector == "0x70a08231":
-                result = "0x" + word(500_000 * 10**6 if body["params"][0]["to"].lower() == USDC else 100_000 * 10**6)
+                balance = (
+                    500_000 * 10**6
+                    if body["params"][0]["to"].lower() == USDC
+                    else 100_000 * 10**6
+                )
+                result = "0x" + word(balance)
             else:
                 result = selectors[selector]
         return httpx.Response(
@@ -63,7 +68,7 @@ def test_base_rpc_reads_block_pinned_v3_pool_snapshot() -> None:
         )
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    provider = BaseV3PoolProvider(
+    provider = BaseV3RpcProvider(
         pool_address=POOL,
         base_token_address=BASE,
         quote_token_address=USDC,
@@ -84,7 +89,9 @@ def test_base_rpc_reads_block_pinned_v3_pool_snapshot() -> None:
     assert snapshot.block_number == 16
     assert snapshot.block_timestamp_ms == TIMESTAMP * 1000
     assert snapshot.market_data_age_ms == 500
-    assert Decimal(snapshot.price_quote_per_base) == pytest.approx(Decimal("1.5"), rel=Decimal("1e-12"))
+    assert Decimal(snapshot.price_quote_per_base) == pytest.approx(
+        Decimal("1.5"), rel=Decimal("1e-12")
+    )
     assert Decimal(snapshot.quote_reserve_quote) == Decimal("500000")
     assert snapshot.liquidity_is_reserve_proxy is True
 
@@ -97,7 +104,8 @@ def test_base_rpc_rejects_pair_mismatch() -> None:
         elif body["method"] == "eth_getBlockByNumber":
             result = {"timestamp": hex(TIMESTAMP)}
         elif body["params"][0]["data"][:10] == "0x0dfe1681":
-            result = "0x" + address_word(USDC)
+            other_token = "0x0000000000000000000000000000000000000099"
+            result = "0x" + address_word(other_token)
         elif body["params"][0]["data"][:10] == "0xd21220a7":
             result = "0x" + address_word(BASE)
         else:
@@ -105,7 +113,7 @@ def test_base_rpc_rejects_pair_mismatch() -> None:
         return httpx.Response(200, json={"jsonrpc": "2.0", "id": body["id"], "result": result})
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    provider = BaseV3PoolProvider(
+    provider = BaseV3RpcProvider(
         pool_address=POOL, base_token_address=BASE, quote_token_address=USDC,
         rpc_url="https://rpc.test", http_client=client,
         clock_ms=lambda: TIMESTAMP * 1000,
@@ -128,7 +136,7 @@ def test_base_rpc_rejects_future_block_timestamp() -> None:
         return httpx.Response(200, json={"jsonrpc": "2.0", "id": body["id"], "result": result})
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    provider = BaseV3PoolProvider(
+    provider = BaseV3RpcProvider(
         pool_address=POOL, base_token_address=BASE, quote_token_address=USDC,
         rpc_url="https://rpc.test", http_client=client,
         clock_ms=lambda: TIMESTAMP * 1000,
