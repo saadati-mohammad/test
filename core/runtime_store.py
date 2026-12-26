@@ -37,6 +37,7 @@ class RuntimeStore:
 
     @contextmanager
     def _connection(self) -> Iterator[Any]:
+        conn: Any
         if self.is_postgres:
             import psycopg
             from psycopg.rows import dict_row

@@ -9,15 +9,17 @@ import os
 import secrets
 import time
 from collections import defaultdict, deque
+from collections.abc import AsyncIterator
 from decimal import Decimal
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.base import RequestResponseEndpoint
 from pydantic import BaseModel, ConfigDict, Field
 from eth_account import Account
 
@@ -121,7 +123,7 @@ def create_app(
     attempts: dict[str, deque[int]] = defaultdict(deque)
 
     @asynccontextmanager
-    async def lifespan(app: FastAPI):
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         runtime_store = store or RuntimeStore(
             os.getenv("DATABASE_URL", "sqlite:///./data/crypto_agent.db")
         )
@@ -171,7 +173,10 @@ def create_app(
     )
 
     @app.middleware("http")
-    async def security_headers(request: Request, call_next):
+    async def security_headers(
+        request: Request,
+        call_next: RequestResponseEndpoint,
+    ) -> Response:
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
@@ -190,7 +195,7 @@ def create_app(
     app.mount("/assets", StaticFiles(directory=str(DASHBOARD_DIR / "assets")), name="assets")
 
     def get_store(request: Request) -> RuntimeStore:
-        return request.app.state.store
+        return cast(RuntimeStore, request.app.state.store)
 
     def authenticate(request: Request) -> dict[str, Any]:
         session_token = request.cookies.get(SESSION_COOKIE)
@@ -268,7 +273,9 @@ def create_app(
         }
 
     @app.post("/api/auth/bootstrap")
-    async def bootstrap(payload: BootstrapRequest, request: Request, response: Response):
+    async def bootstrap(
+        payload: BootstrapRequest, request: Request, response: Response
+    ) -> dict[str, Any]:
         current_store = get_store(request)
         configured_token = bootstrap_token or os.getenv("ADMIN_BOOTSTRAP_TOKEN", "")
         if current_store.admin_exists():
@@ -297,7 +304,9 @@ def create_app(
         return {"authenticated": True, "username": payload.username, "csrf_token": csrf_token}
 
     @app.post("/api/auth/login")
-    async def login(payload: LoginRequest, request: Request, response: Response):
+    async def login(
+        payload: LoginRequest, request: Request, response: Response
+    ) -> dict[str, Any]:
         now = _now_ms()
         client_ip = request.client.host if request.client else "unknown"
         window = attempts[client_ip]
@@ -330,7 +339,7 @@ def create_app(
         return {"authenticated": True, "username": current["username"]}
 
     @app.post("/api/auth/logout")
-    async def logout(request: Request, response: Response):
+    async def logout(request: Request, response: Response) -> dict[str, bool]:
         current = authenticate_mutation(request)
         get_store(request).delete_session(str(current["session_hash"]))
         response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, samesite="strict")
@@ -352,7 +361,9 @@ def create_app(
         }
 
     @app.put("/api/settings")
-    async def update_settings(payload: SettingsRequest, request: Request):
+    async def update_settings(
+        payload: SettingsRequest, request: Request
+    ) -> dict[str, Any]:
         authenticate_mutation(request)
         current_store = get_store(request)
         existing = _safe_settings(current_store)
@@ -375,7 +386,9 @@ def create_app(
         return {"saved": True, "settings": settings.model_dump(mode="json")}
 
     @app.post("/api/secrets")
-    async def save_secrets(payload: SecretRequest, request: Request):
+    async def save_secrets(
+        payload: SecretRequest, request: Request
+    ) -> dict[str, Any]:
         authenticate_mutation(request)
         current_store = get_store(request)
         current_vault: SecretVault = request.app.state.vault
@@ -415,7 +428,7 @@ def create_app(
         return {"saved": saved, "note": "مقادیر اصلی هرگز دوباره نمایش داده نمی‌شوند."}
 
     @app.delete("/api/secrets/{secret_name}")
-    async def delete_secret(secret_name: str, request: Request):
+    async def delete_secret(secret_name: str, request: Request) -> dict[str, bool]:
         authenticate_mutation(request)
         if secret_name not in {"BASE_RPC_URL", "WALLET_PRIVATE_KEY"}:
             raise HTTPException(status_code=404, detail="Secret ناشناخته است.")
@@ -430,7 +443,9 @@ def create_app(
         return {"deleted": True}
 
     @app.post("/api/trading/mode")
-    async def change_mode(payload: ModeRequest, request: Request):
+    async def change_mode(
+        payload: ModeRequest, request: Request
+    ) -> dict[str, Any]:
         authenticate_mutation(request)
         current_store = get_store(request)
         settings = _safe_settings(current_store)
@@ -479,7 +494,9 @@ def create_app(
         return {"mode": settings.trading_mode, "saved": True}
 
     @app.post("/api/control")
-    async def control(payload: ControlRequest, request: Request):
+    async def control(
+        payload: ControlRequest, request: Request
+    ) -> dict[str, Any]:
         authenticate_mutation(request)
         current_store = get_store(request)
         settings = _safe_settings(current_store)
@@ -708,12 +725,16 @@ def create_app(
             raise HTTPException(status_code=503, detail="Live execution service is unavailable.") from exc
 
     @app.get("/api/events")
-    async def get_events(request: Request, limit: int = 100):
+    async def get_events(
+        request: Request, limit: int = 100
+    ) -> dict[str, Any]:
         authenticate(request)
         return {"events": get_store(request).latest_events(limit)}
 
     @app.post("/api/backtests")
-    async def run_backtest(payload: BacktestRequest, request: Request):
+    async def run_backtest(
+        payload: BacktestRequest, request: Request
+    ) -> dict[str, Any]:
         authenticate_mutation(request)
         current_store = get_store(request)
         settings = _safe_settings(current_store)

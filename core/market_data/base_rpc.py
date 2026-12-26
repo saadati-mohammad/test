@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal, localcontext
 
@@ -94,7 +95,7 @@ class BaseV3RpcProvider:
         timeout_seconds: float = 8.0,
         max_clock_skew_ms: int = 2_000,
         http_client: httpx.AsyncClient | None = None,
-        clock_ms=None,
+        clock_ms: Callable[[], int] | None = None,
     ) -> None:
         self.pool_address = _address(pool_address, "pool_address")
         self.base_token_address = _address(base_token_address, "base_token_address")

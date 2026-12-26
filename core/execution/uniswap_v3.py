@@ -11,7 +11,7 @@ import os
 import time
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation, ROUND_DOWN
-from typing import Any
+from typing import Any, cast
 
 from web3 import HTTPProvider, Web3
 from collections.abc import Callable
@@ -223,15 +223,17 @@ class UniswapV3BaseExecutor:
         self.deadline_seconds = deadline_seconds
         self.max_quote_block_age = max_quote_block_age
         self.min_native_balance_wei = min_native_balance_wei
-        self.router = self.web3.eth.contract(
+        eth_api = cast(Any, self.web3.eth)
+        self.router = eth_api.contract(
             address=self.router_address, abi=SWAP_ROUTER_ABI
         )
-        self.quoter = self.web3.eth.contract(
+        self.quoter = eth_api.contract(
             address=self.quoter_address, abi=QUOTER_V2_ABI
         )
 
     def token_contract(self, address: str) -> Any:
-        return self.web3.eth.contract(address=checksum_address(address), abi=ERC20_ABI)
+        eth_api = cast(Any, self.web3.eth)
+        return eth_api.contract(address=checksum_address(address), abi=ERC20_ABI)
 
     def token_decimals(self, address: str) -> int:
         value = int(self.token_contract(address).functions.decimals().call())
