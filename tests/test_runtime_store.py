@@ -42,11 +42,18 @@ def test_live_execution_claim_is_durable_and_retryable_only_after_abort(tmp_path
         "operation_id": "swap:quote-123456789",
         "quote_id": "quote-123456789",
         "owner": "operator",
+        "wallet_address": "0x0000000000000000000000000000000000000001",
         "operation": "swap",
         "created_at_ms": 1000,
     }
     assert store.claim_live_execution(**claim) is True
     assert store.claim_live_execution(**claim) is False
+    second_claim = {
+        **claim,
+        "operation_id": "swap:another-quote",
+        "quote_id": "another-quote",
+    }
+    assert store.claim_live_execution(**second_claim) is False
 
     tx_hash = "0x" + "a" * 64
     store.update_live_execution(
@@ -74,6 +81,7 @@ def test_live_execution_claim_is_durable_and_retryable_only_after_abort(tmp_path
         updated_at_ms=1200,
     )
     assert store.claim_live_execution(**claim) is False
+    assert store.claim_live_execution(**second_claim) is True
 
     store.close()
 
@@ -84,6 +92,7 @@ def test_live_execution_claim_can_retry_after_pre_sign_abort(tmp_path) -> None:
         "operation_id": "swap:quote-abcdef123456",
         "quote_id": "quote-abcdef123456",
         "owner": "operator",
+        "wallet_address": "0x0000000000000000000000000000000000000001",
         "operation": "swap",
         "created_at_ms": 1000,
     }

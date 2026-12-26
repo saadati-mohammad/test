@@ -418,8 +418,8 @@ class RuntimeStore:
         transitions = {
             "broadcast_pending": ("claimed",),
             "submitted": ("broadcast_pending",),
-            "confirmed": ("submitted", "broadcast_pending"),
-            "reverted": ("submitted", "broadcast_pending"),
+            "confirmed": ("submitted", "broadcast_pending", "reconciliation_required"),
+            "reverted": ("submitted", "broadcast_pending", "reconciliation_required"),
             "reconciliation_required": ("broadcast_pending", "submitted"),
             "already_sufficient": ("claimed",),
             "aborted": ("claimed",),

@@ -316,7 +316,7 @@ async def _process_new_candle(
             "status": result.get("status", "unknown"),
             "retryable": bool(result.get("retryable", False)),
             "transaction_hash": result.get("transaction_hash"),
-        }, "critical" if result.get("status") == "confirmed" else "warning")
+        }, "critical" if result.get("status") in {"submitted", "confirmed"} else "warning")
         if result.get("retryable"):
             return
         store.put_setting("worker_last_processed_candle_id", str(latest.candle_id), now)

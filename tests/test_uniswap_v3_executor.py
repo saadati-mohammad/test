@@ -116,7 +116,10 @@ def _fake_executor(events: list[str]):
     executor.web3 = _FakeWeb3(events)
     executor.account = _FakeAccount()
     executor.min_native_balance_wei = 0
-    executor._transaction_fees = lambda: {"gasPrice": 1}
+    def fake_transaction_fees() -> dict[str, int]:
+        return {"gasPrice": 1}
+
+    executor._transaction_fees = fake_transaction_fees
     return executor
 
 
