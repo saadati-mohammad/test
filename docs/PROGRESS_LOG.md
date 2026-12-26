@@ -65,3 +65,11 @@
 - Added paginated manual GeckoTerminal history backfill (oldest-first cursor, duplicate-page detection, raw batch persistence) with API and dashboard controls.
 - Added expanding-window Walk-forward evaluation controls to the dashboard. Parameters remain fixed; training candles only warm indicators and test folds start with fresh simulated capital.
 - CI, source lint and type checking are still being iterated; no service deployment, wallet funding, key entry or real transaction occurred.
+
+## 2026-12-26 — Vercel/Render split, API proxy and Paper recovery
+- Added a standalone Worker CLI and split Render Blueprint into API Web, billable Background Worker and shared PostgreSQL, with one shared generated encryption-key environment group. The API no longer embeds the Worker in this deployment.
+- Added root Vercel configuration for the static dashboard and a same-origin /api/* proxy. The proxy validates HTTPS API_ORIGIN, allowlists methods/paths, forwards cookies and CSRF, caps request bodies, times out upstream calls and preserves separate Set-Cookie headers. Node tests cover forwarding and rejection boundaries.
+- Added Paper ledger export/restore. Export verifies replay before writing, creates a mode-0600 non-overwriting file and embeds a SHA-256 manifest. Restore validates in a disposable DB, then writes the ledger chain atomically to the target. The export intentionally excludes secrets, runtime settings and market data.
+- Added a cumulative Live drawdown peak that survives UTC day rollover while daily-loss baseline resets; stale monitor heartbeat remains a Live transaction block.
+- Deployment remains pending: no Vercel project, Render workspace sync, Worker service or paid resource has been created. The Render Worker plan is billable and requires explicit owner approval.
+- Branch CI remains in progress; changes are not merged. No wallet key, funding or real transaction was used.

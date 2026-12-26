@@ -40,3 +40,16 @@ Never run real-money tests as part of CI. Use forked-chain/contract mocks for ex
 
 - Live arming additionally verifies that the configured Base V3 Factory resolves the exact configured token pair and fee tier to the configured Pool, the Pool's token0/token1/fee match, and both Router and Quoter report the same Factory.
 - Live now has two separate owner-set gas ceilings: a maximum fee per gas in Gwei and a maximum total worst-case transaction cost in ETH (estimated gas limit multiplied by max fee). Both default to zero and block Live arming until configured.
+
+## Paper ledger backup and recovery
+
+- python -m scripts.export_paper_ledger replays the account before export, writes a SHA-256 manifest, refuses to overwrite an existing backup and sets the output file to owner read/write only.
+- python -m scripts.restore_paper_ledger checks the export envelope checksum, event hash chain and full Paper accounting replay in a disposable SQLite database before the target store is modified. The target insert runs in a single transaction and refuses an existing account.
+- This export contains only one Paper account/event history. It does not back up market data, application settings, sessions, database roles, encrypted RPC/wallet secrets or APP_ENCRYPTION_KEY. A full disaster-recovery plan still needs a database-native backup, encryption-key backup/rotation, restore drill and access-control review.
+- Keep backup files outside ephemeral container filesystems and protect them as sensitive financial records, even though no wallet key is included.
+
+## Deployment and proxy boundary
+
+- The dashboard is intended to be static on Vercel. Browser API calls go to the Vercel same-origin /api/* function, which permits only GET/POST/PUT/DELETE, validates a fixed HTTPS API_ORIGIN, caps the body at 1 MiB and forwards only the minimal content/cookie/CSRF headers.
+- The proxy never accepts a user-controlled upstream host. It disables caching and does not log Cookie, body, API_ORIGIN or upstream error contents.
+- Render API and Worker must share the same database and encryption key. A split key would make the Worker's stored RPC credential undecryptable. The Worker runs independently and does not use the container filesystem for persistence.

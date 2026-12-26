@@ -63,3 +63,12 @@ Keep the minimal V1 contract available for compatibility, but use V2 for full MV
 - Before signing capability is exposed, the Factory's `getPool(tokenA, tokenB, fee)` result must match the configured Pool; Pool token0/token1/fee must match; Router and Quoter must report the same Factory. All addresses must contain contract code on Base.
 - The owner must configure both a maximum fee per gas in Gwei and a maximum total transaction gas cost. The total ceiling is applied to `gas_limit × max_fee_per_gas` before signing. Both defaults are zero; Live remains locked until both are explicitly set.
 - These checks establish on-chain address consistency, not independent source-code verification, security of immutable bytecode, token safety or a funded integration-test result.
+
+## ADR-010: Split web/API/worker deployment and verifiable Paper ledger recovery
+**Status:** Implemented in review branch; deployment and operational restore drill remain pending.
+
+- Serve the static dashboard through Vercel. All browser API calls use a same-origin Vercel function that forwards only /api/* requests to a fixed HTTPS API_ORIGIN, forwarding session/CSRF cookies and returning separate Set-Cookie headers.
+- Run FastAPI as a Render Web service with RUN_WORKER=false. Run the long-lived market/Paper worker as a separate Render Background Worker. Both must share one PostgreSQL database and one generated APP_ENCRYPTION_KEY environment group.
+- The Render Worker plan in the Blueprint is billable; no zero-cost Worker is promised. The first Blueprint sync requires workspace and plan review and explicit owner approval. No resource is created by this code change.
+- Paper ledger export replays the chain before export, writes a private non-overwriting file and includes a checksummed manifest. Restore validates the export and semantics in a disposable database before importing the event chain atomically into the target.
+- The Paper ledger export does not contain market history, runtime settings, encrypted secrets, database roles or the encryption key. It is not a full Postgres disaster-recovery backup.
