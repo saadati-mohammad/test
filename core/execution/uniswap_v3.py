@@ -580,14 +580,19 @@ class UniswapV3BaseExecutor:
         block_number = int(receipt["blockNumber"])
         gas_used = int(receipt["gasUsed"])
         effective_gas_price = int(receipt.get("effectiveGasPrice", max_fee))
-        receipt_l1_fee = receipt.get("l1Fee")
-        l1_fee = (
-            int(receipt_l1_fee, 16)
-            if isinstance(receipt_l1_fee, str) and receipt_l1_fee.startswith("0x")
-            else int(receipt_l1_fee)
-            if receipt_l1_fee is not None
-            else l1_fee_upper_bound
-        )
+        receipt_l1_fee = cast(Any, receipt).get("l1Fee")
+        if receipt_l1_fee is None:
+            l1_fee = l1_fee_upper_bound
+        elif isinstance(receipt_l1_fee, str):
+            l1_fee = (
+                int(receipt_l1_fee, 16)
+                if receipt_l1_fee.startswith("0x")
+                else int(receipt_l1_fee)
+            )
+        elif isinstance(receipt_l1_fee, (bytes, bytearray)):
+            l1_fee = int.from_bytes(receipt_l1_fee, "big")
+        else:
+            l1_fee = int(cast(Any, receipt_l1_fee))
         try:
             operator_fee = int(
                 self.gas_price_oracle.functions.getOperatorFee(gas_used).call(

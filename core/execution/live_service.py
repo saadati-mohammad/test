@@ -10,7 +10,7 @@ from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from hexbytes import HexBytes
 from web3 import HTTPProvider, Web3
@@ -23,6 +23,8 @@ from core.contracts.v1 import (
     RiskEngineLimitsV2,
 )
 from core.execution.uniswap_v3 import (
+    BASE_GAS_PRICE_ORACLE,
+    BASE_GAS_PRICE_ORACLE_ABI,
     SwapQuote,
     TransactionResult,
     UniswapV3BaseExecutor,
@@ -469,6 +471,10 @@ class LiveTradeService:
                     "spender": executor.router_address,
                     "approved_raw_amount": quote.amount_in_raw,
                     "transaction_hash": tx_hash,
+                    "gas_used": result.gas_used if result else None,
+                    "effective_gas_price_wei": result.effective_gas_price_wei if result else None,
+                    "l1_fee_wei": result.l1_fee_wei if result else None,
+                    "operator_fee_wei": result.operator_fee_wei if result else None,
                 },
             )
             if result is None:
@@ -486,6 +492,10 @@ class LiveTradeService:
                 "submitted": result is not None,
                 "awaiting_finality": result is not None,
                 "transaction_hash": tx_hash,
+                "gas_used": result.gas_used if result else None,
+                "effective_gas_price_wei": result.effective_gas_price_wei if result else None,
+                "l1_fee_wei": result.l1_fee_wei if result else None,
+                "operator_fee_wei": result.operator_fee_wei if result else None,
                 "already_sufficient": result is None,
                 "exact_amount": quote.amount_in,
             }
@@ -654,6 +664,8 @@ class LiveTradeService:
                     "block_number": result.block_number,
                     "gas_used": result.gas_used,
                     "effective_gas_price_wei": result.effective_gas_price_wei,
+                    "l1_fee_wei": result.l1_fee_wei,
+                    "operator_fee_wei": result.operator_fee_wei,
                     "status": result.status,
                 },
             )
@@ -665,6 +677,8 @@ class LiveTradeService:
                 "block_number": result.block_number,
                 "gas_used": result.gas_used,
                 "effective_gas_price_wei": result.effective_gas_price_wei,
+                "l1_fee_wei": result.l1_fee_wei,
+                "operator_fee_wei": result.operator_fee_wei,
             }
         except Exception:
             if claim_acquired:
@@ -707,12 +721,33 @@ class LiveTradeService:
                 "confirmations": confirmations,
             }
         receipt_status = int(receipt["status"])
+        gas_used = int(receipt["gasUsed"])
+        raw_l1_fee = cast(Any, receipt).get("l1Fee")
+        if raw_l1_fee is None:
+            raise LiveTradeServiceError("Base receipt does not expose its L1 data fee")
+        if isinstance(raw_l1_fee, str):
+            l1_fee = int(raw_l1_fee, 16) if raw_l1_fee.startswith("0x") else int(raw_l1_fee)
+        elif isinstance(raw_l1_fee, (bytes, bytearray)):
+            l1_fee = int.from_bytes(raw_l1_fee, "big")
+        else:
+            l1_fee = int(cast(Any, raw_l1_fee))
+        oracle = web3.eth.contract(
+            address=Web3.to_checksum_address(BASE_GAS_PRICE_ORACLE),
+            abi=BASE_GAS_PRICE_ORACLE_ABI,
+        )
+        operator_fee = int(
+            oracle.functions.getOperatorFee(gas_used).call(
+                block_identifier=block_number
+            )
+        )
         return {
             "status": "confirmed" if receipt_status == 1 else "reverted",
             "block_number": block_number,
             "confirmations": confirmations,
-            "gas_used": int(receipt["gasUsed"]),
+            "gas_used": gas_used,
             "effective_gas_price_wei": int(receipt.get("effectiveGasPrice", 0)),
+            "l1_fee_wei": l1_fee,
+            "operator_fee_wei": operator_fee,
         }
 
     @staticmethod
