@@ -275,15 +275,29 @@ class LiveTradeService:
         utc_day = datetime.fromtimestamp(now_ms / 1000, tz=UTC).date().isoformat()
         risk_key = "live_risk_state:" + wallet_address.lower()
         risk_state = self.store.get_setting(risk_key)
-        if not isinstance(risk_state, dict) or risk_state.get("utc_day") != utc_day:
-            risk_state = {
-                "utc_day": utc_day,
-                "day_start_equity": str(equity),
-                "peak_equity": str(equity),
-            }
-        day_start = Decimal(str(risk_state["day_start_equity"]))
-        peak = max(Decimal(str(risk_state["peak_equity"])), equity)
-        risk_state["peak_equity"] = str(peak)
+        if not isinstance(risk_state, dict):
+            day_start = equity
+            peak = equity
+        else:
+            try:
+                prior_peak = Decimal(str(risk_state.get("peak_equity", equity)))
+                prior_day_start = Decimal(str(risk_state.get("day_start_equity", equity)))
+            except (ArithmeticError, ValueError, TypeError) as exc:
+                raise LiveTradeServiceError("Persisted Live risk baseline is invalid") from exc
+            if (
+                not prior_peak.is_finite()
+                or prior_peak <= 0
+                or not prior_day_start.is_finite()
+                or prior_day_start <= 0
+            ):
+                raise LiveTradeServiceError("Persisted Live risk baseline is not positive and finite")
+            peak = max(prior_peak, equity)
+            day_start = equity if risk_state.get("utc_day") != utc_day else prior_day_start
+        risk_state = {
+            "utc_day": utc_day,
+            "day_start_equity": str(day_start),
+            "peak_equity": str(peak),
+        }
         self.store.put_setting(risk_key, risk_state, now_ms)
         self.store.put_setting("live_risk_monitor_heartbeat_ms", now_ms, now_ms)
         daily_loss = max(Decimal("0"), day_start - equity)
