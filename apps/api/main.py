@@ -356,6 +356,11 @@ def create_app(
         authenticate_mutation(request)
         current_store = get_store(request)
         existing = _safe_settings(current_store)
+        if existing.trading_mode == "live":
+            raise HTTPException(
+                status_code=409,
+                detail="در حالت Live امکان تغییر تنظیمات بازار و ریسک وجود ندارد؛ ابتدا به Paper بازگردید.",
+            )
         if (
             payload.trading_mode != existing.trading_mode
             or payload.automation_enabled != existing.automation_enabled
@@ -374,6 +379,11 @@ def create_app(
         authenticate_mutation(request)
         current_store = get_store(request)
         current_vault: SecretVault = request.app.state.vault
+        if _safe_settings(current_store).trading_mode == "live":
+            raise HTTPException(
+                status_code=409,
+                detail="در حالت Live امکان تغییر Secret وجود ندارد؛ ابتدا به Paper بازگردید.",
+            )
         saved: list[str] = []
         if payload.base_rpc_url:
             if not payload.base_rpc_url.startswith("https://"):
@@ -410,6 +420,11 @@ def create_app(
         if secret_name not in {"BASE_RPC_URL", "WALLET_PRIVATE_KEY"}:
             raise HTTPException(status_code=404, detail="Secret ناشناخته است.")
         current_store = get_store(request)
+        if _safe_settings(current_store).trading_mode == "live":
+            raise HTTPException(
+                status_code=409,
+                detail="در حالت Live امکان حذف Secret وجود ندارد؛ ابتدا به Paper بازگردید.",
+            )
         current_store.delete_secret(secret_name)
         _event(current_store, "secret_deleted", {"secret_name": secret_name}, "warning")
         return {"deleted": True}
@@ -420,6 +435,11 @@ def create_app(
         current_store = get_store(request)
         settings = _safe_settings(current_store)
         if payload.mode == "live":
+            if settings.automation_enabled:
+                raise HTTPException(
+                    status_code=409,
+                    detail="قبل از تغییر به Live، Worker را متوقف کنید.",
+                )
             if os.getenv("LIVE_TRADING_FEATURE_ENABLED", "false").lower() != "true":
                 raise HTTPException(
                     status_code=423,
@@ -451,7 +471,9 @@ def create_app(
             _event(current_store, "live_mode_armed", {"operator": request.state.operator}, "critical")
         else:
             current_store.put_setting("live_armed", False, _now_ms())
-            settings = settings.model_copy(update={"trading_mode": "paper"})
+            settings = settings.model_copy(
+                update={"trading_mode": "paper", "automation_enabled": False}
+            )
             _event(current_store, "paper_mode_selected", {"operator": request.state.operator})
         _save_settings(current_store, settings)
         return {"mode": settings.trading_mode, "saved": True}
