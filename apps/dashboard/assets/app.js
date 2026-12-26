@@ -55,7 +55,7 @@ function renderDashboard(data,secretStatus){
  $("#modeBadge").textContent=s.trading_mode==="live"?"LIVE MODE":"PAPER MODE";$("#modeBadge").className="status-pill "+(s.trading_mode==="live"?"status-warning":"status-neutral");
  $("#equityValue").textContent=p&&p.equity_quote?money(p.equity_quote):money(s.paper_initial_balance);$("#cashValue").textContent=money(p&&p.cash_quote!==undefined?p.cash_quote:s.paper_initial_balance);
  const positionValue=p&&m&&m.price_quote_per_base?Number(p.position_quantity)*Number(m.price_quote_per_base):0;$("#positionValue").textContent=money(positionValue);
- $("#positionQty").textContent=p&&Number(p.position_quantity)>0?number(p.position_quantity,6)+" units":"بدون موقعیت";$("#drawdownValue").textContent=s.max_drawdown_fraction?number(Number(s.max_drawdown_fraction)*100,2)+"% سقف":"—";
+ $("#positionQty").textContent=p&&Number(p.position_quantity)>0?number(p.position_quantity,6)+" units":"بدون موقعیت";$("#drawdownValue").textContent=data.current_drawdown_fraction===null||data.current_drawdown_fraction===undefined?"—":number(Number(data.current_drawdown_fraction)*100,2)+"%";
  $("#marketPrice").textContent=m?number(m.price_quote_per_base,8):"—";$("#marketPair").textContent=s.base_token_address?shorten(s.base_token_address)+" / USDC":"BASE / USDC";
  $("#blockNumber").textContent=m?number(m.block_number,0):"—";$("#blockTime").textContent=m?new Date(m.block_timestamp_ms).toLocaleTimeString("fa-IR"):"—";
  const age=m?m.market_data_age_ms:null;$("#marketAge").textContent=age===null?"داده هنوز دریافت نشده":"Age "+number(age/1000,1)+"s";$("#feedAgeLarge").textContent=age===null?"—":number(age/1000,1)+"s";

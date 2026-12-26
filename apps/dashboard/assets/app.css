@@ -35,3 +35,5 @@
 .worker-pending{padding:11px;border:1px solid rgba(244,198,107,.2);border-radius:10px;background:rgba(244,198,107,.06)}
 .worker-pending>b{display:block;color:var(--amber);font-size:9px;margin-bottom:5px}
 .worker-pending .btn{margin-top:9px}
+
+.secure-red{background:var(--red)}

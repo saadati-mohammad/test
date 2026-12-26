@@ -19,6 +19,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
+from eth_account import Account
 
 from core.app_settings import RuntimeSettings
 from core.runtime_store import RuntimeStore, RuntimeStoreError
@@ -387,6 +388,13 @@ def create_app(
                 char not in "0123456789abcdefABCDEF" for char in key[2:]
             ):
                 raise HTTPException(status_code=422, detail="فرمت کلید خصوصی معتبر نیست.")
+            try:
+                Account.from_key(key)
+            except Exception as exc:
+                raise HTTPException(
+                    status_code=422,
+                    detail="کلید خصوصی از نظر فرمت/منحنی معتبر نیست.",
+                ) from exc
             current_store.put_secret(
                 "WALLET_PRIVATE_KEY", current_vault.encrypt(key), _now_ms()
             )
@@ -514,9 +522,17 @@ def create_app(
                 ]
             except Exception:
                 LOGGER.exception("failed to load dashboard candles")
+        risk_state = current_store.get_setting("paper_risk_state")
+        current_drawdown = None
+        if isinstance(risk_state, dict) and paper and paper.get("equity_quote"):
+            peak = Decimal(str(risk_state.get("peak_equity", "0")))
+            current_equity = Decimal(str(paper["equity_quote"]))
+            if peak > 0:
+                current_drawdown = float(max(Decimal("0"), (peak - current_equity) / peak))
         risk_path = os.getenv("RISK_ENGINE_PATH", "./target/release/risk-engine")
         return {
             "settings": settings.model_dump(mode="json"),
+            "current_drawdown_fraction": current_drawdown,
             "market": snapshot,
             "candles": candles,
             "paper": paper,
@@ -587,6 +603,9 @@ def create_app(
             )
         except (ValueError, RuntimeError) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except Exception as exc:
+            LOGGER.exception("live quote request failed")
+            raise HTTPException(status_code=503, detail="Live quote service is unavailable.") from exc
 
     @app.post("/api/live/approve")
     async def live_approve(payload: LiveActionRequest, request: Request) -> dict[str, Any]:
@@ -606,6 +625,9 @@ def create_app(
             )
         except (ValueError, RuntimeError) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except Exception as exc:
+            LOGGER.exception("live allowance approval failed")
+            raise HTTPException(status_code=503, detail="Live approval service is unavailable.") from exc
 
     @app.post("/api/live/approve-worker")
     async def live_approve_worker(payload: LiveActionRequest, request: Request) -> dict[str, Any]:
@@ -622,6 +644,9 @@ def create_app(
             return await service.approve_exact(owner="worker", quote_id=payload.quote_id)
         except (ValueError, RuntimeError) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except Exception as exc:
+            LOGGER.exception("worker token approval failed")
+            raise HTTPException(status_code=503, detail="Worker allowance approval is unavailable.") from exc
 
     @app.post("/api/live/execute")
     async def live_execute(payload: LiveActionRequest, request: Request) -> dict[str, Any]:
@@ -640,6 +665,9 @@ def create_app(
             )
         except (ValueError, RuntimeError) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except Exception as exc:
+            LOGGER.exception("live transaction execution failed")
+            raise HTTPException(status_code=503, detail="Live execution service is unavailable.") from exc
 
     @app.get("/api/events")
     async def get_events(request: Request, limit: int = 100):

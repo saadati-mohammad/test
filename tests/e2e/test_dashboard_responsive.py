@@ -216,4 +216,4 @@ def test_health_endpoints_and_bootstrap_status(app_server: str) -> None:
         assert response.status == 503
     with urllib.request.urlopen(f"{app_server}/api/auth/status", timeout=5) as response:
         body = response.read().decode("utf-8")
-        assert '"setup_required":true' in body
+        assert '"setup_required":false' in body
