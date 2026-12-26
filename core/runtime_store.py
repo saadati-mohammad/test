@@ -125,10 +125,14 @@ class RuntimeStore:
                 ON paper_events (account_id, occurred_at_ms, sequence)""",
             """CREATE TABLE IF NOT EXISTS live_execution_claims (
                 operation_id TEXT PRIMARY KEY, quote_id TEXT NOT NULL, owner TEXT NOT NULL,
-                operation TEXT NOT NULL, state TEXT NOT NULL, transaction_hash TEXT,
-                created_at_ms BIGINT NOT NULL, updated_at_ms BIGINT NOT NULL
+                wallet_address TEXT NOT NULL, operation TEXT NOT NULL, state TEXT NOT NULL,
+                transaction_hash TEXT, created_at_ms BIGINT NOT NULL, updated_at_ms BIGINT NOT NULL
             )""",
             "CREATE INDEX IF NOT EXISTS idx_live_execution_quote ON live_execution_claims (quote_id)",
+            """CREATE TABLE IF NOT EXISTS live_wallet_locks (
+                wallet_address TEXT PRIMARY KEY, operation_id TEXT NOT NULL UNIQUE,
+                acquired_at_ms BIGINT NOT NULL
+            )""",
         ]
         with self._connection() as conn:
             for statement in statements:
@@ -343,10 +347,12 @@ class RuntimeStore:
         operation_id: str,
         quote_id: str,
         owner: str,
+        wallet_address: str,
         operation: str,
         created_at_ms: int,
     ) -> bool:
-        """Atomically claim a live operation; only a proven pre-sign abort is retryable."""
+        """Atomically claim a wallet and operation; only proven pre-sign aborts are retryable."""
+        wallet = wallet_address.lower() if isinstance(wallet_address, str) else ""
         if (
             not operation_id
             or len(operation_id) > 256
@@ -354,27 +360,51 @@ class RuntimeStore:
             or len(quote_id) > 128
             or not owner
             or len(owner) > 128
+            or len(wallet) != 42
+            or not wallet.startswith("0x")
+            or any(char not in "0123456789abcdef" for char in wallet[2:])
             or operation not in {"swap", "signal", "approval"}
             or type(created_at_ms) is not int
             or created_at_ms <= 0
         ):
             raise ValueError("live execution claim metadata is invalid")
         with self._connection() as conn:
+            lock = conn.execute(
+                self._sql(
+                    "INSERT INTO live_wallet_locks (wallet_address, operation_id, acquired_at_ms) "
+                    "VALUES (%s, %s, %s) ON CONFLICT(wallet_address) DO NOTHING"
+                ),
+                (wallet, operation_id, created_at_ms),
+            )
+            if lock.rowcount != 1:
+                return False
             cursor = conn.execute(
                 self._sql(
                     "INSERT INTO live_execution_claims "
-                    "(operation_id, quote_id, owner, operation, state, transaction_hash, "
-                    "created_at_ms, updated_at_ms) "
-                    "VALUES (%s, %s, %s, %s, 'claimed', NULL, %s, %s) "
+                    "(operation_id, quote_id, owner, wallet_address, operation, state, "
+                    "transaction_hash, created_at_ms, updated_at_ms) "
+                    "VALUES (%s, %s, %s, %s, %s, 'claimed', NULL, %s, %s) "
                     "ON CONFLICT(operation_id) DO UPDATE SET "
                     "quote_id = excluded.quote_id, owner = excluded.owner, "
-                    "operation = excluded.operation, state = 'claimed', "
-                    "transaction_hash = NULL, updated_at_ms = excluded.updated_at_ms "
+                    "wallet_address = excluded.wallet_address, operation = excluded.operation, "
+                    "state = 'claimed', transaction_hash = NULL, "
+                    "updated_at_ms = excluded.updated_at_ms "
                     "WHERE live_execution_claims.state = 'aborted'"
                 ),
-                (operation_id, quote_id, owner, operation, created_at_ms, created_at_ms),
+                (
+                    operation_id, quote_id, owner, wallet, operation,
+                    created_at_ms, created_at_ms,
+                ),
             )
-            return cursor.rowcount == 1
+            if cursor.rowcount != 1:
+                conn.execute(
+                    self._sql(
+                        "DELETE FROM live_wallet_locks WHERE wallet_address = %s AND operation_id = %s"
+                    ),
+                    (wallet, operation_id),
+                )
+                return False
+            return True
 
     def update_live_execution(
         self,
@@ -388,8 +418,8 @@ class RuntimeStore:
         transitions = {
             "broadcast_pending": ("claimed",),
             "submitted": ("broadcast_pending",),
-            "confirmed": ("submitted",),
-            "reverted": ("submitted",),
+            "confirmed": ("submitted", "broadcast_pending"),
+            "reverted": ("submitted", "broadcast_pending"),
             "reconciliation_required": ("broadcast_pending", "submitted"),
             "already_sufficient": ("claimed",),
             "aborted": ("claimed",),
@@ -420,18 +450,42 @@ class RuntimeStore:
             )
             if cursor.rowcount != 1:
                 raise RuntimeStoreError("live execution claim is missing or state transition is invalid")
+            if state in {"confirmed", "reverted", "already_sufficient", "aborted"}:
+                conn.execute(
+                    self._sql("DELETE FROM live_wallet_locks WHERE operation_id = %s"),
+                    (operation_id,),
+                )
 
     def live_execution(self, operation_id: str) -> dict[str, Any] | None:
         with self._connection() as conn:
             row = conn.execute(
                 self._sql(
-                    "SELECT operation_id, quote_id, owner, operation, state, transaction_hash, "
+                    "SELECT operation_id, quote_id, owner, wallet_address, operation, state, transaction_hash, "
                     "created_at_ms, updated_at_ms FROM live_execution_claims "
                     "WHERE operation_id = %s"
                 ),
                 (operation_id,),
             ).fetchone()
         return dict(row) if row is not None else None
+
+    def live_executions(self, limit: int = 50, *, unresolved_only: bool = True) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 200:
+            raise ValueError("limit must be between 1 and 200")
+        where = (
+            "WHERE state IN ('claimed', 'broadcast_pending', 'submitted', 'reconciliation_required')"
+            if unresolved_only else ""
+        )
+        with self._connection() as conn:
+            rows = conn.execute(
+                self._sql(
+                    "SELECT operation_id, quote_id, owner, wallet_address, operation, state, "
+                    "transaction_hash, created_at_ms, updated_at_ms "
+                    f"FROM live_execution_claims {where} "
+                    "ORDER BY updated_at_ms DESC, operation_id DESC LIMIT %s"
+                ),
+                (limit,),
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     def save_snapshot(self, snapshot: dict[str, Any]) -> None:
         snapshot_id = str(uuid5(NAMESPACE_URL, json.dumps(snapshot, sort_keys=True)))
