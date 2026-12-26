@@ -1,3 +1,0 @@
-[workspace]
-members = ["crates/risk-engine"]
-resolver = "2"

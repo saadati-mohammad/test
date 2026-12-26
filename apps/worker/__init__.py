@@ -1,1 +1,0 @@
-"""Background market ingestion and paper-trading worker."""

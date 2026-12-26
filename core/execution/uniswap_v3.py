@@ -212,9 +212,9 @@ class UniswapV3BaseExecutor:
             raise LiveExecutionError("Base RPC connection failed")
         if int(self.web3.eth.chain_id) != BASE_CHAIN_ID:
             raise LiveExecutionError("wallet RPC is not connected to Base mainnet")
-        if not bytes(self.web3.eth.get_code(checksum_address(router_address))):
+        if not bytes(self.web3.eth.get_code(cast(Any, checksum_address(router_address)))):
             raise LiveExecutionError("configured Router address has no contract code")
-        if not bytes(self.web3.eth.get_code(checksum_address(quoter_address))):
+        if not bytes(self.web3.eth.get_code(cast(Any, checksum_address(quoter_address)))):
             raise LiveExecutionError("configured Quoter address has no contract code")
 
         try:

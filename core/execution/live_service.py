@@ -12,6 +12,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Literal
 
+from hexbytes import HexBytes
 from web3 import HTTPProvider, Web3
 from web3.exceptions import TransactionNotFound
 
@@ -667,10 +668,10 @@ class LiveTradeService:
         if not web3.is_connected() or int(web3.eth.chain_id) != 8453:
             raise LiveTradeServiceError("Reconciliation RPC is not connected to Base mainnet")
         try:
-            receipt = web3.eth.get_transaction_receipt(transaction_hash)
+            receipt = web3.eth.get_transaction_receipt(HexBytes(transaction_hash))
         except TransactionNotFound:
             try:
-                web3.eth.get_transaction(transaction_hash)
+                web3.eth.get_transaction(HexBytes(transaction_hash))
             except TransactionNotFound:
                 return {"status": "not_seen_unresolved"}
             return {"status": "pending"}

@@ -637,8 +637,8 @@ def create_app(
                 "live_feature_enabled": os.getenv("LIVE_TRADING_FEATURE_ENABLED", "false").lower() == "true",
                 "live_armed": (
                     current_store.get_setting("live_armed") is True
-                    and type(current_store.get_setting("live_arm_expires_at_ms")) is int
-                    and current_store.get_setting("live_arm_expires_at_ms") > _now_ms()
+                    and type(live_arm_expiry) is int
+                    and live_arm_expiry > _now_ms()
                     and os.getenv("LIVE_TRADING_FEATURE_ENABLED", "false").lower() == "true"
                 ),
                 "live_arm_expires_at_ms": current_store.get_setting("live_arm_expires_at_ms"),
