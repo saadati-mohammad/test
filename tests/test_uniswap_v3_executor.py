@@ -155,3 +155,28 @@ def test_signed_hash_persistence_failure_prevents_rpc_broadcast() -> None:
 
     assert executor.web3.eth.broadcast_count == 0
     assert events == []
+
+
+
+def test_transaction_fee_policy_never_exceeds_owner_cap() -> None:
+    from types import SimpleNamespace
+    from core.execution.uniswap_v3 import UniswapV3BaseExecutor
+
+    executor = object.__new__(UniswapV3BaseExecutor)
+    executor.max_fee_per_gas_wei = 180
+    executor.web3 = SimpleNamespace(eth=SimpleNamespace(
+        get_block=lambda name: {"baseFeePerGas": 100},
+        max_priority_fee=80,
+        gas_price=200,
+    ))
+    fees = executor._transaction_fees()
+    assert fees["maxFeePerGas"] <= 180
+    assert fees["maxPriorityFeePerGas"] <= 80
+
+    executor.web3.eth.get_block = lambda name: {"baseFeePerGas": 180}
+    with pytest.raises(LiveExecutionError, match="at or above"):
+        executor._transaction_fees()
+
+    executor.web3.eth.get_block = lambda name: {"baseFeePerGas": None}
+    with pytest.raises(LiveExecutionError, match="exceeds"):
+        executor._transaction_fees()

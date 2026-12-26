@@ -65,3 +65,7 @@ Do not approve paid upgrades, attach a payment method, add a paid API/RPC, fund 
 - Regression tests have been added for operation claims, same-wallet serialization, pre-broadcast persistence, lease expiry, unresolved RPC hashes, 12-block receipt depth and intrabar drawdown. The branch CI run is the next code-validation gate.
 - No Render/Vercel resource has been provisioned, no external wallet/RPC secret has been entered, no wallet was funded and no transaction was broadcast by this implementation.
 - Phase 13 remains pending deployment approval and recovery verification. Phase 15 remains not started and requires the configured observation period and fill sample. Phase 18 remains blocked pending branch CI, independent contract/security review and separate owner approval. Phase 19 remains not ready.
+
+
+- Live additionally requires an owner-defined maximum gas fee in Gwei (zero by default). Arming performs read-only Base chain-ID and Router/Quoter bytecode checks. The code review branch remains unmerged and the Live feature flag remains disabled.
+- Backtest no longer invents per-candle liquidity equal to the configured minimum. With no historical pool-depth feed, orders fail closed unless the operator supplies a clearly disclosed constant-liquidity what-if scenario. Metrics now include annualized volatility, Sortino, Calmar, turnover and market exposure; Buy & Hold includes modeled costs on entry and exit.
