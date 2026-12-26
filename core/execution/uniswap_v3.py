@@ -7,7 +7,6 @@ spend, never chooses a router implicitly, and never logs private material.
 
 from __future__ import annotations
 
-import math
 import os
 import time
 from dataclasses import dataclass
@@ -15,7 +14,9 @@ from decimal import Decimal, InvalidOperation, ROUND_DOWN
 from typing import Any
 
 from web3 import HTTPProvider, Web3
-from web3.exceptions import ContractLogicError, TimeExhausted
+from collections.abc import Callable
+
+from web3.exceptions import TimeExhausted
 from web3.types import TxReceipt
 
 BASE_CHAIN_ID = 8453
@@ -280,7 +281,7 @@ class UniswapV3BaseExecutor:
             result = self.quoter.functions.quoteExactInputSingle(params).call(
                 block_identifier=latest_block
             )
-        except (ContractLogicError, ValueError, Exception) as exc:
+        except Exception as exc:
             raise LiveExecutionError("Uniswap V3 quote simulation failed") from exc
         amount_out_raw = int(result[0])
         gas_estimate = int(result[3])
@@ -323,7 +324,11 @@ class UniswapV3BaseExecutor:
             }
         return {"gasPrice": int(self.web3.eth.gas_price)}
 
-    def _send_transaction(self, function: Any) -> TransactionResult:
+    def _send_transaction(
+        self,
+        function: Any,
+        on_broadcast: Callable[[str], None] | None = None,
+    ) -> TransactionResult:
         nonce = int(
             self.web3.eth.get_transaction_count(self.account.address, "pending")
         )
@@ -350,6 +355,9 @@ class UniswapV3BaseExecutor:
         signed = self.account.sign_transaction(transaction)
         try:
             tx_hash = self.web3.eth.send_raw_transaction(signed.raw_transaction)
+            tx_hash_hex = tx_hash.hex()
+            if on_broadcast is not None:
+                on_broadcast(tx_hash_hex)
             receipt: TxReceipt = self.web3.eth.wait_for_transaction_receipt(
                 tx_hash, timeout=120
             )
@@ -359,7 +367,7 @@ class UniswapV3BaseExecutor:
             raise LiveExecutionError("transaction broadcast or receipt retrieval failed") from exc
         status = int(receipt["status"])
         result = TransactionResult(
-            transaction_hash=tx_hash.hex(),
+            transaction_hash=tx_hash_hex,
             block_number=int(receipt["blockNumber"]),
             gas_used=int(receipt["gasUsed"]),
             effective_gas_price_wei=int(receipt.get("effectiveGasPrice", max_fee)),
@@ -382,7 +390,11 @@ class UniswapV3BaseExecutor:
         function = token.functions.approve(self.router_address, quote.amount_in_raw)
         return self._send_transaction(function)
 
-    def execute_swap(self, quote: SwapQuote) -> TransactionResult:
+    def execute_swap(
+        self,
+        quote: SwapQuote,
+        on_broadcast: Callable[[str], None] | None = None,
+    ) -> TransactionResult:
         """Execute a fresh quote only after the required exact allowance exists."""
         if os.getenv("LIVE_TRADING_FEATURE_ENABLED", "false").lower() != "true":
             raise LiveExecutionError("live execution was disabled before broadcast")
@@ -408,7 +420,7 @@ class UniswapV3BaseExecutor:
             quote.minimum_amount_out_raw,
             0,
         ))
-        return self._send_transaction(function)
+        return self._send_transaction(function, on_broadcast=on_broadcast)
 
     def close(self) -> None:
         provider = getattr(self.web3, "provider", None)

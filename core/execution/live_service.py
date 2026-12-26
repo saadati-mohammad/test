@@ -196,6 +196,19 @@ class LiveTradeService:
         }
         return request, response, context
 
+
+    async def wallet_balances(self, *, automatic: bool = True) -> tuple[Decimal, Decimal]:
+        self._require_armed(automatic=automatic)
+        executor = await asyncio.to_thread(self._load_executor)
+        try:
+            base_balance, quote_balance = await asyncio.gather(
+                asyncio.to_thread(executor.token_balance, self.settings.base_token_address),
+                asyncio.to_thread(executor.token_balance, self.settings.quote_token_address),
+            )
+            return Decimal(base_balance), Decimal(quote_balance)
+        finally:
+            await asyncio.to_thread(executor.close)
+
     async def create_quote(
         self,
         *,

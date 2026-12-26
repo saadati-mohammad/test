@@ -193,6 +193,7 @@ async def _process_new_candle(
     ledger: PaperLedger,
     snapshot: Any,
     candles: list[Any],
+    vault: SecretVault,
 ) -> None:
     if not candles:
         return
@@ -229,12 +230,26 @@ async def _process_new_candle(
         store.put_setting("worker_last_processed_candle_id", str(latest.candle_id), now)
         return
 
-    state = ledger.replay("default")
     mark_price = Decimal(snapshot.price_quote_per_base)
-    ledger.record_mark("default", price_quote=mark_price, occurred_at_ms=now)
-    state = ledger.replay("default")
-    equity = state.cash_quote + state.position_quantity * mark_price
-    daily_loss, drawdown = _risk_state(store, equity=equity, now_ms=now)
+    live_service = None
+    if settings.trading_mode == "live":
+        from core.execution.live_service import LiveTradeService
+
+        live_service = LiveTradeService(store, vault, settings)
+        live_base_balance, _live_quote_balance = await live_service.wallet_balances()
+        has_position = live_base_balance > 0
+        state = None
+        daily_loss = Decimal("0")
+        drawdown = Decimal("0")
+    else:
+        if ledger is None:
+            raise RuntimeError("paper ledger is unavailable in Paper mode")
+        state = ledger.replay("default")
+        ledger.record_mark("default", price_quote=mark_price, occurred_at_ms=now)
+        state = ledger.replay("default")
+        equity = state.cash_quote + state.position_quantity * mark_price
+        daily_loss, drawdown = _risk_state(store, equity=equity, now_ms=now)
+        has_position = state.position_quantity > 0
 
     params = MomentumParameters(
         momentum_entry_threshold=float(settings.momentum_entry_threshold),
@@ -247,7 +262,7 @@ async def _process_new_candle(
         features,
         latest,
         parameters=params,
-        has_position=state.position_quantity > 0,
+        has_position=has_position,
     )
     _event(store, "signal_generated", {
         "signal_id": str(signal.signal_id),
@@ -262,12 +277,20 @@ async def _process_new_candle(
         return
 
     if settings.trading_mode == "live":
-        # A separate, explicitly audited live executor is required. Never
-        # reinterpret the absence of that adapter as permission to simulate.
-        _event(store, "live_execution_blocked", {
-            "reason": "live_executor_not_enabled_in_this_build",
+        if live_service is None:
+            raise RuntimeError("live trade service was not initialized")
+        result = await live_service.execute_automatic(
+            signal_id=str(signal.signal_id),
+            side="buy" if signal.action is SignalAction.BUY else "sell",
+        )
+        _event(store, "live_worker_decision", {
             "signal_id": str(signal.signal_id),
-        }, "critical")
+            "status": result.get("status", "unknown"),
+            "retryable": bool(result.get("retryable", False)),
+            "transaction_hash": result.get("transaction_hash"),
+        }, "critical" if result.get("status") == "confirmed" else "warning")
+        if result.get("retryable"):
+            return
         store.put_setting("worker_last_processed_candle_id", str(latest.candle_id), now)
         return
 
@@ -372,10 +395,11 @@ async def worker_cycle(store: RuntimeStore, vault: SecretVault) -> int:
 
     if not settings.automation_enabled:
         return 15
-    if settings.trading_mode == "live":
-        _event(store, "live_execution_blocked", {
-            "reason": "live_executor_not_enabled_in_this_build",
-        }, "critical")
+    if settings.trading_mode == "live" and (
+        os.getenv("LIVE_TRADING_FEATURE_ENABLED", "false").lower() != "true"
+        or store.get_setting("live_armed") is not True
+    ):
+        _event(store, "live_execution_blocked", {"reason": "live_server_gate_not_armed"}, "critical")
         return max(30, settings.market_poll_interval_seconds)
     if not settings.pool_address or not settings.base_token_address:
         _event(store, "worker_configuration_incomplete", {}, "warning")
@@ -411,10 +435,13 @@ async def worker_cycle(store: RuntimeStore, vault: SecretVault) -> int:
         raise RuntimeError("historical data quote-token is not allowlisted Base USDC")
     store.store_ohlcv_batch(batch)
 
-    if store.paper_account("default") is None:
-        ledger = _get_or_open_paper_account(store, settings)
+    if settings.trading_mode == "paper":
+        if store.paper_account("default") is None:
+            ledger = _get_or_open_paper_account(store, settings)
+        else:
+            ledger = PaperLedger(store)
     else:
-        ledger = PaperLedger(store)
+        ledger = None
     candles = store.load_closed_candles(
         chain_id=8453,
         pool_address=settings.pool_address,
@@ -429,6 +456,7 @@ async def worker_cycle(store: RuntimeStore, vault: SecretVault) -> int:
         ledger=ledger,
         snapshot=snapshot,
         candles=candles,
+        vault=vault,
     )
     store.put_setting("worker_heartbeat_ms", _now_ms(), _now_ms())
     return settings.market_poll_interval_seconds
