@@ -12,6 +12,9 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Literal
 
+from web3 import HTTPProvider, Web3
+from web3.exceptions import TransactionNotFound
+
 from core.app_settings import RuntimeSettings
 from core.contracts.v1 import (
     RiskCheckRequestV2,
@@ -366,20 +369,22 @@ class LiveTradeService:
         quote = self._quote_from_payload(pending)
         operation_id = f"approval:{quote_id}"
         now = time.time_ns() // 1_000_000
-        if not self.store.claim_live_execution(
-            operation_id=operation_id,
-            quote_id=quote_id,
-            owner=owner,
-            operation="approval",
-            created_at_ms=now,
-        ):
-            raise LiveTradeServiceError(
-                "An approval operation is already claimed or unresolved; reconcile it before retrying"
-            )
-
         executor: UniswapV3BaseExecutor | None = None
+        claim_acquired = False
         try:
             executor = await asyncio.to_thread(self._load_executor)
+            if not self.store.claim_live_execution(
+                operation_id=operation_id,
+                quote_id=quote_id,
+                owner=owner,
+                wallet_address=executor.account.address,
+                operation="approval",
+                created_at_ms=now,
+            ):
+                raise LiveTradeServiceError(
+                    "The wallet or approval operation is already locked; reconcile its existing transaction first"
+                )
+            claim_acquired = True
             self.store.insert_event(
                 event_id=secrets.token_hex(16),
                 event_type="live_allowance_intent",
@@ -454,15 +459,16 @@ class LiveTradeService:
                 "exact_amount": quote.amount_in,
             }
         except Exception:
-            claim = self.store.live_execution(operation_id)
-            if claim is not None and claim["state"] == "claimed":
+            if claim_acquired:
                 try:
-                    self.store.update_live_execution(
-                        operation_id=operation_id,
-                        state="aborted",
-                        transaction_hash=None,
-                        updated_at_ms=time.time_ns() // 1_000_000,
-                    )
+                    claim = self.store.live_execution(operation_id)
+                    if claim is not None and claim["state"] == "claimed":
+                        self.store.update_live_execution(
+                            operation_id=operation_id,
+                            state="aborted",
+                            transaction_hash=None,
+                            updated_at_ms=time.time_ns() // 1_000_000,
+                        )
                 except Exception:
                     # An unavailable store must keep the operation locked, never make it replayable.
                     pass
@@ -500,6 +506,7 @@ class LiveTradeService:
                         "A legacy transaction attempt exists for this quote; inspect chain status before retrying"
                     )
         executor = await asyncio.to_thread(self._load_executor)
+        claim_acquired = False
         try:
             fresh = await asyncio.to_thread(
                 executor.quote_exact_input,
@@ -541,12 +548,14 @@ class LiveTradeService:
                 operation_id=operation_id,
                 quote_id=quote_id,
                 owner=owner,
+                wallet_address=fresh.wallet_address,
                 operation="signal" if idempotency_key else "swap",
                 created_at_ms=now,
             ):
                 raise LiveTradeServiceError(
-                    "A transaction operation is already claimed or unresolved; reconcile it before retrying"
+                    "The wallet or transaction operation is already locked; reconcile it before retrying"
                 )
+            claim_acquired = True
             intent_id = secrets.token_hex(16)
             self.store.insert_event(
                 event_id=intent_id,
@@ -632,21 +641,123 @@ class LiveTradeService:
                 "effective_gas_price_wei": result.effective_gas_price_wei,
             }
         except Exception:
-            claim = self.store.live_execution(operation_id)
-            if claim is not None and claim["state"] == "claimed":
+            if claim_acquired:
                 try:
-                    self.store.update_live_execution(
-                        operation_id=operation_id,
-                        state="aborted",
-                        transaction_hash=None,
-                        updated_at_ms=time.time_ns() // 1_000_000,
-                    )
+                    claim = self.store.live_execution(operation_id)
+                    if claim is not None and claim["state"] == "claimed":
+                        self.store.update_live_execution(
+                            operation_id=operation_id,
+                            state="aborted",
+                            transaction_hash=None,
+                            updated_at_ms=time.time_ns() // 1_000_000,
+                        )
                 except Exception:
                     # If the store is unavailable, keep the operation locked from replay.
                     pass
             raise
         finally:
             await asyncio.to_thread(executor.close)
+
+    @staticmethod
+    def _read_transaction_status(rpc_url: str, transaction_hash: str) -> dict[str, Any]:
+        web3 = Web3(HTTPProvider(rpc_url, request_kwargs={"timeout": 12}))
+        if not web3.is_connected() or int(web3.eth.chain_id) != 8453:
+            raise LiveTradeServiceError("Reconciliation RPC is not connected to Base mainnet")
+        try:
+            receipt = web3.eth.get_transaction_receipt(transaction_hash)
+        except TransactionNotFound:
+            try:
+                web3.eth.get_transaction(transaction_hash)
+            except TransactionNotFound:
+                return {"status": "not_seen_unresolved"}
+            return {"status": "pending"}
+        block_number = int(receipt["blockNumber"])
+        head_number = int(web3.eth.block_number)
+        confirmations = max(0, head_number - block_number + 1)
+        if confirmations < 12:
+            return {
+                "status": "included_pending_confirmations",
+                "block_number": block_number,
+                "confirmations": confirmations,
+            }
+        receipt_status = int(receipt["status"])
+        return {
+            "status": "confirmed" if receipt_status == 1 else "reverted",
+            "block_number": block_number,
+            "confirmations": confirmations,
+            "gas_used": int(receipt["gasUsed"]),
+            "effective_gas_price_wei": int(receipt.get("effectiveGasPrice", 0)),
+        }
+
+    async def reconcile_operation(
+        self, *, operation_id: str, owner: str
+    ) -> dict[str, Any]:
+        """Inspect a persisted hash; never rebroadcast and never unlock an unseen hash."""
+        if not operation_id or len(operation_id) > 256:
+            raise ValueError("operation_id is invalid")
+        claim = self.store.live_execution(operation_id)
+        if claim is None:
+            raise LiveTradeServiceError("Live operation was not found")
+        if claim["owner"] not in {owner, "worker"}:
+            raise LiveTradeServiceError("Live operation does not belong to this operator")
+        state = str(claim["state"])
+        terminal = {"confirmed", "reverted", "already_sufficient", "aborted"}
+        if state in terminal:
+            return {"operation_id": operation_id, "status": state, "retryable": state == "aborted"}
+        transaction_hash = claim.get("transaction_hash")
+        now = time.time_ns() // 1_000_000
+        if state == "claimed" and not transaction_hash:
+            if now - int(claim["updated_at_ms"]) >= 120_000:
+                self.store.update_live_execution(
+                    operation_id=operation_id,
+                    state="aborted",
+                    transaction_hash=None,
+                    updated_at_ms=now,
+                )
+                self.store.insert_event(
+                    event_id=secrets.token_hex(16),
+                    event_type="live_operation_aborted_before_signing",
+                    severity="warning",
+                    occurred_at_ms=now,
+                    payload={"operation_id": operation_id, "quote_id": claim["quote_id"]},
+                )
+                return {"operation_id": operation_id, "status": "aborted", "retryable": True}
+            return {"operation_id": operation_id, "status": "awaiting_signer", "retryable": False}
+        if not transaction_hash:
+            return {"operation_id": operation_id, "status": "manual_review_required", "retryable": False}
+        encrypted_rpc = self.store.get_secret("BASE_RPC_URL")
+        if not encrypted_rpc:
+            raise LiveTradeServiceError("Base RPC secret is missing for reconciliation")
+        rpc_url = self.vault.decrypt(encrypted_rpc)
+        chain_status = await asyncio.to_thread(
+            self._read_transaction_status, rpc_url, str(transaction_hash)
+        )
+        result_status = chain_status["status"]
+        if result_status in {"confirmed", "reverted"}:
+            self.store.update_live_execution(
+                operation_id=operation_id,
+                state=str(result_status),
+                transaction_hash=str(transaction_hash),
+                updated_at_ms=time.time_ns() // 1_000_000,
+            )
+            self.store.insert_event(
+                event_id=secrets.token_hex(16),
+                event_type="live_transaction_reconciled",
+                severity="critical",
+                occurred_at_ms=time.time_ns() // 1_000_000,
+                payload={
+                    "operation_id": operation_id,
+                    "quote_id": claim["quote_id"],
+                    "transaction_hash": transaction_hash,
+                    **chain_status,
+                },
+            )
+        return {
+            "operation_id": operation_id,
+            "transaction_hash": transaction_hash,
+            "retryable": False,
+            **chain_status,
+        }
 
     async def execute_automatic(
         self, *, signal_id: str, side: Side
