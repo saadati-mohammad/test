@@ -46,6 +46,26 @@ def _settings(store: RuntimeStore) -> RuntimeSettings:
     return RuntimeSettings.model_validate(raw or {})
 
 
+def calculate_paper_fill_quantity(
+    *,
+    notional: Decimal,
+    fill_price: Decimal,
+    side: str,
+    position_quantity: Decimal,
+) -> Decimal:
+    """Return a fill quantity that can never create a negative spot position."""
+    if notional <= 0 or fill_price <= 0 or notional.is_finite() is False:
+        raise ValueError("notional and fill price must be positive finite decimals")
+    quantity = notional / fill_price
+    if side == "sell":
+        if not position_quantity.is_finite() or position_quantity <= 0:
+            raise ValueError("sell requires a positive finite held position")
+        quantity = min(quantity, position_quantity)
+    elif side != "buy":
+        raise ValueError("paper spot side must be buy or sell")
+    return quantity
+
+
 def _event(
     store: RuntimeStore,
     event_type: str,
@@ -352,7 +372,12 @@ async def _process_new_candle(
         _event(store, "paper_fill_blocked", {"reason": "non_positive_fill_price"}, "critical")
         store.put_setting("worker_last_processed_candle_id", str(latest.candle_id), now)
         return
-    quantity = notional / fill_price
+    quantity = calculate_paper_fill_quantity(
+        notional=notional,
+        fill_price=fill_price,
+        side=side,
+        position_quantity=state.position_quantity,
+    )
     actual_notional = quantity * fill_price
     fee = actual_notional * settings.paper_fee_bps / Decimal("10000")
     gas = settings.paper_gas_per_side

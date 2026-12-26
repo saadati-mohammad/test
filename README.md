@@ -58,7 +58,7 @@ cargo build --release -p risk-engine
 
 ## Render deployment
 
-The root `render.yaml` describes a free Docker web service and a free PostgreSQL database in Frankfurt. Create/sync the Blueprint from the repository's `main` branch after its CI checks pass.
+The root `render.yaml` describes a free Docker web service and a free PostgreSQL database in Frankfurt. Deploys are configured to wait for connected Git checks to pass, and the readiness route checks both PostgreSQL and the Rust Risk Engine. Create/sync the Blueprint from the repository's `main` branch after its CI checks pass.
 
 Render environment configuration is generated or linked by the Blueprint:
 - `DATABASE_URL` from the attached PostgreSQL database.

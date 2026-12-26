@@ -7,7 +7,7 @@
 - Region: Frankfurt
 - Plan: Free
 - Health route: `/healthz`
-- Readiness route: `/readyz`
+- Readiness/deploy gate: `/readyz` (database + Rust Risk Engine)
 - Worker: embedded in the single API process (`RUN_WORKER=true`)
 
 The Blueprint pins the Live feature flag to false and generates both the encryption master key and one-time admin bootstrap token. Do not paste either value into Git, logs, screenshots or chat.

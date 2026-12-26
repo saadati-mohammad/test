@@ -7,8 +7,8 @@ services:
     branch: main
     dockerfilePath: ./Dockerfile
     dockerContext: .
-    autoDeployTrigger: commit
-    healthCheckPath: /healthz
+    autoDeployTrigger: checksPass
+    healthCheckPath: /readyz
     envVars:
       - key: APP_ENV
         value: production
