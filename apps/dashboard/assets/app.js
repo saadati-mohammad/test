@@ -59,6 +59,14 @@ function renderDashboard(data,secretStatus){
  $("#marketPrice").textContent=m?number(m.price_quote_per_base,8):"—";$("#marketPair").textContent=s.base_token_address?shorten(s.base_token_address)+" / USDC":"BASE / USDC";
  $("#blockNumber").textContent=m?number(m.block_number,0):"—";$("#blockTime").textContent=m?new Date(m.block_timestamp_ms).toLocaleTimeString("fa-IR"):"—";
  const age=m?m.market_data_age_ms:null;$("#marketAge").textContent=age===null?"داده هنوز دریافت نشده":"Age "+number(age/1000,1)+"s";$("#feedAgeLarge").textContent=age===null?"—":number(age/1000,1)+"s";
+ const strategyLabels={
+  "baseline-momentum":{title:"Baseline Momentum",note:"Long / Flat · Spot · Original"},
+  "range-mean-reversion":{title:"Range Mean-Reversion",note:"Research only · Paper / Backtest"}
+ };
+ const activeStrategy=strategyLabels[s.strategy_id]||strategyLabels["baseline-momentum"];
+ $("#strategyActiveValue").textContent=activeStrategy.title;
+ $("#strategyActiveNote").textContent=activeStrategy.note;
+ $("#backtestStrategyTitle").textContent=activeStrategy.title+" · Base / USDC";
  $("#strategyPool").textContent=s.pool_address?shorten(s.pool_address):"تنظیم نشده";$("#poolDetail").textContent=s.pool_address||"—";$("#baseTokenDetail").textContent=s.base_token_address||"—";$("#quoteTokenDetail").textContent=s.quote_token_address||"—";$("#blockDetail").textContent=m?m.block_number:"—";
  const dbOk=!!sys.database;$("#dbHealth").textContent=stateLabel(dbOk);$("#dbHealth").className="health-state "+(dbOk?"good":"bad");
  $("#riskHealth").textContent=stateLabel(sys.risk_engine);$("#riskHealth").className="health-state "+(sys.risk_engine?"good":"bad");
@@ -67,6 +75,8 @@ function renderDashboard(data,secretStatus){
  const score=[dbOk,!!sys.risk_engine,feedOk,workerOk].filter(Boolean).length;$("#healthScore").textContent=score+"/4";$("#sidebarHealth").textContent=score===4?"تمام اجزا سالم‌اند":score+" از ۴ جزء سالم";
  $("#riskPauseState").classList.toggle("paused",!!sys.risk_paused);$("#riskPauseState").innerHTML=sys.risk_paused?'<i class="secure-dot" style="background:var(--red)"></i> مکث ریسک فعال است':'<i class="secure-dot"></i> مکث ریسک فعال نیست';
  renderVaultStatus(secretStatus||sys.secret_status||{});
+ const strategyField=$("#settingsForm").elements.namedItem("strategy_id");
+ if(strategyField)strategyField.disabled=s.trading_mode==="live";
  $("#liveGateState").textContent=sys.live_feature_enabled?"ON":"OFF";$("#liveWalletState").textContent=(secretStatus||sys.secret_status||{}).wallet_private_key?"YES":"NO";
  const monitor=sys.live_risk_monitor||{},monitorStatus=monitor.last_status||{};
  const monitorVisible=s.trading_mode==="live"||!!monitor.last_status;
@@ -177,7 +187,7 @@ async function refreshLivePending(){
        body:JSON.stringify({operation_id:button.dataset.reconcileId})
       });
       const names={
-       confirmed:"تراکنش پس از ۱۲ تأیید نهایی شد.",
+       confirmed:"تراکنش پس از رسیدن بلاک به finalized head شبکه Base نهایی شد.",
        reverted:"تراکنش با وضعیت Revert نهایی شد.",
        included_pending_finality:"تراکنش داخل بلاک است؛ هنوز به finalized head شبکه Base نرسیده.",
        reorg_detected_unresolved:"Hash با بلاک canonical تطبیق ندارد؛ قفل کیف‌پول حفظ شد.",
@@ -217,7 +227,7 @@ async function submitLiveAction(){
    body:JSON.stringify({quote_id:currentLiveQuote.quote_id,confirmation:phrase})
   });
   $("#liveActionModal").hidden=true;liveAction=null;
-  showToast(approve?(result.transaction_hash?"Approval submitted; awaiting finality":"Allowance already sufficient"):"Swap submitted; awaiting 12 Base confirmations: "+result.transaction_hash);
+  showToast(approve?(result.transaction_hash?"Approval submitted; awaiting Base finality":"Allowance already sufficient"):"Swap submitted; waiting for Base finalized head: "+result.transaction_hash);
   await refresh();
  }catch(e){$("#liveActionError").textContent=e.message;showToast(e.message,true)}
 }
@@ -233,11 +243,17 @@ async function runBacktest(){
  const button=$("#runBacktestBtn");button.disabled=true;button.textContent="در حال محاسبه…";
  try{
   const liquidity=$("#backtestLiquidity").value;
-  const payload={limit:1000};
+  const payload={
+   limit:1000,
+   strategy_id:$("#backtestStrategy").value
+  };
   if(liquidity&&Number(liquidity)>0)payload.pool_liquidity_quote_assumption=String(liquidity);
   const result=await api("/api/backtests",{method:"POST",body:JSON.stringify(payload)});const m=result.metrics;
   const cards=[["بازده خالص",number(m.total_return_fraction*100,2)+"%"],["Buy & Hold خالص از هزینه",number(m.buy_and_hold_return_fraction*100,2)+"%"],["حداکثر Drawdown",number(m.max_drawdown_fraction*100,2)+"%"],["Sharpe",m.sharpe_ratio===null?"—":number(m.sharpe_ratio,2)],["Sortino",m.sortino_ratio===null?"—":number(m.sortino_ratio,2)],["Calmar",m.calmar_ratio===null?"—":number(m.calmar_ratio,2)],["نوسان سالانه",m.annualized_volatility===null?"—":number(m.annualized_volatility*100,2)+"%"],["Win Rate",m.win_rate===null?"—":number(m.win_rate*100,1)+"%"],["Profit Factor",m.profit_factor===null?"—":number(m.profit_factor,2)],["Turnover",money(m.total_turnover_quote)],["میانگین مواجهه",number(m.average_exposure_fraction*100,1)+"%"],["حضور در بازار",number(m.time_in_market_fraction*100,1)+"%"],["کارمزد",money(m.total_fees_quote)],["Gas",money(m.total_gas_quote)],["سرمایه پایانی",money(m.final_equity_quote)]];
-  $("#backtestResult").innerHTML=cards.map(function(c){return '<div class="backtest-result"><small>'+c[0]+'</small><b>'+c[1]+'</b></div>'}).join("");showToast("گزارش بک‌تست آماده شد");
+  $("#backtestResult").innerHTML=
+   '<p class="muted tiny">'+escapeHtml(result.strategy_id)+" · "+escapeHtml(result.strategy_version)+" · "+escapeHtml(result.parameters_hash)+'</p>'+
+   cards.map(function(c){return '<div class="backtest-result"><small>'+c[0]+'</small><b>'+c[1]+'</b></div>'}).join("");
+  showToast("گزارش بک‌تست آماده شد");
  }catch(e){$("#backtestResult").innerHTML='<div class="empty-state wide-empty">'+escapeHtml(e.message)+'</div>';showToast(e.message,true)}
  finally{button.disabled=false;button.textContent="▶ اجرای بک‌تست"}
 }
@@ -265,7 +281,13 @@ async function runWalkForward(){
  const limit=training+testBars*folds;
  if(limit>10000){showToast("مجموع کندل‌های درخواستی نباید از ۱۰۰۰۰ بیشتر باشد",true);return}
  const liquidity=$("#backtestLiquidity").value;
- const payload={limit:limit,training_bars:training,test_bars:testBars,folds:folds};
+ const payload={
+  limit:limit,
+  training_bars:training,
+  test_bars:testBars,
+  folds:folds,
+  strategy_id:$("#backtestStrategy").value
+ };
  if(liquidity&&Number(liquidity)>0)payload.pool_liquidity_quote_assumption=String(liquidity);
  button.disabled=true;button.textContent="در حال ارزیابی…";
  try{

@@ -64,3 +64,5 @@
 .live-monitor-grid small{font-size:8px;color:var(--muted2)}
 .live-monitor-grid b{font:600 10px 'DM Sans',sans-serif;color:var(--text);direction:ltr;overflow-wrap:anywhere}
 .live-risk-monitor p{margin:0;line-height:1.55}
+
+#backtestStrategy,#settingsForm select[name="strategy_id"]{max-width:100%}

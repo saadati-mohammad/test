@@ -85,7 +85,7 @@
    <div class="metric-grid compact-grid">
     <article class="metric-card"><div class="metric-top"><span>شبکه فعال</span><i class="metric-icon">◇</i></div><strong class="metric-value small-value">Base</strong><div class="metric-foot"><span class="metric-note">Chain ID 8453</span></div></article>
     <article class="metric-card"><div class="metric-top"><span>Pool</span><i class="metric-icon icon-blue">◈</i></div><strong id="strategyPool" class="metric-value address-value">تنظیم نشده</strong><div class="metric-foot"><span class="metric-note">Configured market</span></div></article>
-    <article class="metric-card"><div class="metric-top"><span>Strategy</span><i class="metric-icon icon-violet">⌁</i></div><strong class="metric-value small-value">Momentum v1</strong><div class="metric-foot"><span class="metric-note">Long / Flat · Spot only</span></div></article>
+    <article class="metric-card"><div class="metric-top"><span>Strategy</span><i class="metric-icon icon-violet">⌁</i></div><strong id="strategyActiveValue" class="metric-value small-value">Baseline Momentum</strong><div class="metric-foot"><span id="strategyActiveNote" class="metric-note">Long / Flat · Spot · Original</span></div></article>
     <article class="metric-card"><div class="metric-top"><span>سن داده</span><i class="metric-icon icon-amber">◷</i></div><strong id="feedAgeLarge" class="metric-value small-value">—</strong><div class="metric-foot"><span class="metric-note">Block-based freshness</span></div></article>
    </div>
    <article class="panel-card"><div class="panel-heading"><div><p class="eyebrow">SIGNAL PIPELINE</p><h3>زنجیره تصمیم‌گیری</h3></div><span class="status-pill status-neutral">READ ONLY</span></div><div class="pipeline"><div class="pipeline-step"><span>01</span><b>Market Data</b><small>Base RPC + OHLCV</small></div><i>←</i><div class="pipeline-step"><span>02</span><b>Quality Gate</b><small>Freshness & gaps</small></div><i>←</i><div class="pipeline-step"><span>03</span><b>Features</b><small>SMA · ATR · Momentum</small></div><i>←</i><div class="pipeline-step"><span>04</span><b>Strategy</b><small>BUY · SELL · HOLD</small></div><i>←</i><div class="pipeline-step pipeline-risk"><span>05</span><b>Rust Risk</b><small>Final authorization</small></div></div></article>
@@ -93,18 +93,26 @@
   </section>
   <section class="page-panel" id="panel-backtest">
    <div class="page-heading"><div><p class="eyebrow">RESEARCH LAB</p><h1>آزمایشگاه بک‌تست</h1><p class="muted">فقط کندل‌های بسته و ذخیره‌شده؛ بدون سفارش زنده.</p></div><div class="row-actions"><button id="backfillBtn" class="btn btn-outline">↧ دریافت تاریخچه</button><button id="runBacktestBtn" class="btn btn-primary">▶ اجرای بک‌تست</button></div></div>
-   <div class="backtest-intro"><div class="lab-icon">▥</div><div><b>Baseline Momentum · Base / USDC</b><p>سیگنال در Close و اجرای فرضی در Open کندل بعدی؛ هزینه‌ها لحاظ می‌شوند. عمق تاریخی موجود نیست؛ بدون فرض صریح، سفارش‌ها از فیلتر نقدشوندگی رد می‌شوند.</p></div><span class="lab-scope">NO LIVE ORDERS</span></div>
+   <div class="backtest-intro"><div class="lab-icon">▥</div><div><b id="backtestStrategyTitle">Baseline Momentum · Base / USDC</b><p>سیگنال در Close و اجرای فرضی در Open کندل بعدی؛ هزینه‌ها لحاظ می‌شوند. عمق تاریخی موجود نیست؛ بدون فرض صریح، سفارش‌ها از فیلتر نقدشوندگی رد می‌شوند.</p></div><span class="lab-scope">NO LIVE ORDERS</span></div>
    <div class="panel-card settings-section" style="margin-bottom:14px">
-    <label>فرض سناریویی نقدشوندگی ثابت Pool (USDC)
+    <div class="field-grid">
+     <label>استراتژی برای Backtest و Walk-forward
+      <select id="backtestStrategy">
+       <option value="baseline-momentum">Baseline Momentum · نسخه اصلی</option>
+       <option value="range-mean-reversion">Range Mean-Reversion · فقط پژوهشی</option>
+      </select>
+     </label>
+     <label>فرض سناریویی نقدشوندگی ثابت Pool (USDC)
      <input id="backtestLiquidity" type="number" step="1000" min="0.01" placeholder="خالی = رد سفارش‌ها بدون داده تاریخی">
-    </label>
+     </label>
+    </div>
     <p class="muted tiny">این عدد برای تمام کندل‌ها ثابت فرض می‌شود و دادهٔ واقعی عمق یا نقدشوندگی تاریخی نیست.</p>
    </div>
    <div id="backfillStatus" class="muted tiny" role="status"></div>
    <div id="backtestResult" class="backtest-grid"><div class="empty-state wide-empty">برای شروع، تاریخچه را دریافت و سپس بک‌تست را اجرا کنید.</div></div>
    <article class="panel-card settings-section walk-forward-panel">
     <div class="panel-heading"><div><p class="eyebrow">OUT-OF-SAMPLE RESEARCH</p><h3>ارزیابی Walk-forward</h3></div><span class="lab-scope">FIXED PARAMETERS</span></div>
-    <p class="muted small">در هر Fold، پارامترها ثابت می‌مانند؛ فقط تاریخچهٔ قبلی برای گرم‌کردن اندیکاتورها مصرف می‌شود و سرمایه در شروع هر پنجرهٔ آزمون صفر/تازه است.</p>
+    <p class="muted small">در هر Fold، پارامترها ثابت می‌مانند؛ فقط تاریخچهٔ قبلی برای گرم‌کردن اندیکاتورها مصرف می‌شود و سرمایه در شروع هر پنجرهٔ آزمون صفر/تازه است. استراتژی انتخاب‌شده از فهرست بالا برای تمام Foldها اعمال می‌شود.</p>
     <div class="field-grid">
      <label>کندل‌های Training اولیه<input id="wfTrainingBars" type="number" min="40" max="9000" value="300"></label>
      <label>کندل آزمون در هر Fold<input id="wfTestBars" type="number" min="20" max="2000" value="100"></label>
@@ -140,6 +148,12 @@
       <label>حداکثر سن کندل کامل (ms)<input name="max_latest_candle_age_ms" type="number" step="1000" min="60000"></label>
      </div></article>
      <article class="panel-card settings-section"><div class="panel-heading"><div><p class="eyebrow">PAPER EXECUTION</p><h3>فرض‌های Paper Trading</h3></div><b class="section-number">03</b></div><div class="field-grid">
+      <label>استراتژی Paper
+       <select name="strategy_id">
+        <option value="baseline-momentum">Baseline Momentum · نسخه اصلی</option>
+        <option value="range-mean-reversion">Range Mean-Reversion · پژوهشی</option>
+       </select>
+      </label>
       <label>موجودی اولیه (USDC)<input name="paper_initial_balance" type="number" step="1" min="1"></label>
       <label>کارمزد (bps)<input name="paper_fee_bps" type="number" step="0.1" min="0"></label>
       <label>Slippage فرضی (bps)<input name="paper_slippage_bps" type="number" step="0.1" min="0"></label>
@@ -147,7 +161,7 @@
       <label>اندازه سفارش نسبت به Equity<input name="max_order_fraction" type="number" step="0.001" min="0.001" max="1"></label>
       <label>فاصله دریافت داده (ثانیه)<input name="market_poll_interval_seconds" type="number" step="5" min="30" max="300"></label>
      </div></article>
-     <article class="panel-card settings-section"><div class="panel-heading"><div><p class="eyebrow">STRATEGY PARAMETERS</p><h3>پارامترهای Momentum</h3></div><b class="section-number">04</b></div><div class="field-grid">
+     <article class="panel-card settings-section"><div class="panel-heading"><div><p class="eyebrow">STRATEGY PARAMETERS</p><h3>پارامترهای Baseline Momentum</h3></div><b class="section-number">04</b></div><div class="field-grid">
       <label>Fast SMA Window<input name="feature_fast_window" type="number" min="2" max="100"></label>
       <label>Slow SMA Window<input name="feature_slow_window" type="number" min="3" max="500"></label>
       <label>Momentum Window<input name="feature_momentum_window" type="number" min="2" max="500"></label>
