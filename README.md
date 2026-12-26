@@ -1,61 +1,94 @@
-# Crypto Trading Agent
+# ATLAS — Base Spot Crypto Trading Agent
 
-Research-first, multi-stage crypto trading system. Initial target: **Base / spot DEX / paper trading only**. Live execution is out of scope until separate safety, validation, and approval gates are satisfied.
+A server-deployable, operator-controlled research and trading system for Base spot markets. The application is designed for **Paper Trading first**. It includes a separately gated Uniswap V3 execution adapter, but Live mode is disabled by default and must remain disabled until a human has validated the full Paper environment and explicitly arms the server-side feature flag.
 
-## Project control center — start here
+## What is implemented
 
-The GitHub repository is the durable source of truth for scope, progress, decisions, test evidence, and the next task. Chat history is not the project record.
+- Persian RTL responsive operator dashboard for mobile, tablet and desktop.
+- Dynamic Base/USDC pool, risk, paper-cost and Momentum strategy settings stored in PostgreSQL.
+- Encrypted RPC and wallet-secret vault; the encryption key is supplied through environment configuration and is never committed.
+- Base block-pinned read-only pool snapshots and historical GeckoTerminal OHLCV ingestion.
+- Closed-candle feature pipeline and explainable long/flat Momentum strategy.
+- Independent Rust Risk Engine V2 with daily-loss, drawdown, exposure, liquidity, slippage, freshness and manual-pause rules.
+- Restart-aware market/Paper worker, append-only paper ledger and deterministic backtesting.
+- Uniswap V3 Base Quoter/Router adapter with exact allowance, minimum output, deadlines and persisted transaction intent/hash events.
+- Health/readiness endpoints and a Render Blueprint.
 
-- [Current project status](docs/PROJECT_STATUS.md)
-- [Delivery roadmap](docs/roadmap/ROADMAP.md)
-- [Progress log](docs/PROGRESS_LOG.md)
-- [AI / new-chat handoff](docs/AI_HANDOFF.md)
-- [AI and contributor rules](AGENTS.md)
-- [Product requirements](docs/product/REQUIREMENTS.md)
-- [Architecture](docs/architecture/OVERVIEW.md)
-- [Architecture decisions](docs/DECISIONS.md)
-- [Domain contracts](docs/CONTRACTS.md)
-- [Developer setup and quality gates](docs/DEVELOPMENT.md)
+## Important safety defaults
 
-## Principles
+- `trading_mode=paper` by default.
+- `LIVE_TRADING_FEATURE_ENABLED=false` in code and Render Blueprint.
+- No funded wallet, private key or real transaction is part of CI.
+- The Live adapter is not considered production-validated merely because it compiles. Chain-specific Router/Quoter deployment addresses, quote semantics, token decimals, gas policy, nonce recovery, receipt reconciliation and wallet custody must be independently reviewed before any real funds are used.
+- Do not change the Live feature flag to `true` during the initial server test period.
 
-- Prove strategy quality before spending money or risking capital.
-- Start local-first and use free/public data sources where practical.
-- Python for research, strategy orchestration, backtesting, APIs, and analytics.
-- Rust for deterministic, performance-sensitive components such as risk validation.
-- Keep the risk engine independent from strategy generation.
-- Record market observations, features, signals, risk decisions, simulated orders, and outcomes.
-- Never store private keys, seed phrases, API secrets, or wallet credentials in Git.
-- No paid resource, wallet connection, or live trading without explicit owner approval.
+## Local development
 
-## MVP
+Requirements: Python 3.11+, Rust stable, and (for browser E2E) Playwright Chromium.
 
-- Base market-data ingestion through replaceable provider adapters.
-- One explainable baseline momentum strategy.
-- Historical backtesting with fees, gas assumptions, slippage, and conservative fill modelling.
-- Live-data paper trading with virtual balances only.
-- Independent Rust risk gate.
-- Local API and operator dashboard.
-- Automated Python, Rust, and Playwright checks.
+```bash
+python -m pip install -e ".[dev]"
+python -m playwright install chromium
+cp config/.env.example .env
+```
 
-No wallet connection, transaction signing, leverage, or live trading in the MVP.
+Set a local `APP_ENCRYPTION_KEY` of at least 32 bytes and a random `ADMIN_BOOTSTRAP_TOKEN`. Use SQLite locally:
 
-## Repository layout
+```bash
+export DATABASE_URL="sqlite:///./data/atlas.sqlite3"
+export APP_ENV=development
+export LIVE_TRADING_FEATURE_ENABLED=false
+export RUN_WORKER=false
+export RISK_ENGINE_PATH=./target/release/risk-engine
+cargo build --release -p risk-engine
+uvicorn apps.api.main:app --host 127.0.0.1 --port 8000
+```
 
-- `apps/api/` — FastAPI operator API boundary
-- `apps/worker/` — long-running ingestion and paper orchestration boundary
-- `apps/dashboard/` — browser operator UI boundary (Playwright E2E is planned here)
-- `core/` — Python domain logic, risk reference, and versioned contracts
-- `crates/risk-engine/` — Rust risk validation core
-- `contracts/v1/` — shared cross-language JSON fixtures
-- `backtesting/` — historical simulation package
-- `paper_trading/` — virtual portfolio and order ledger package
-- `tests/` — unit, integration, and browser-toolchain tests
-- `docs/` — product, architecture, development, roadmap, status, and handoff
-- `.github/workflows/` — automated quality gates
+Run checks:
 
-## Verification
+```bash
+ruff check .
+mypy core apps
+pytest
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo build --release -p risk-engine
+```
 
-Use Python 3.11+, stable Rust, and Git. Follow [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for a clean setup and run `make check`. Playwright's Chromium browser is installed with `make install-browsers`; CI installs it automatically.
+## Render deployment
 
-The project is intentionally local-first. Cloud services and production deployment are deferred until the relevant phase is reached and free-tier constraints are understood.
+The root `render.yaml` describes a free Docker web service and a free PostgreSQL database in Frankfurt. Create/sync the Blueprint from the repository's `main` branch after its CI checks pass.
+
+Render environment configuration is generated or linked by the Blueprint:
+- `DATABASE_URL` from the attached PostgreSQL database.
+- `APP_ENCRYPTION_KEY` generated by Render.
+- `ADMIN_BOOTSTRAP_TOKEN` generated by Render.
+- `LIVE_TRADING_FEATURE_ENABLED=false`.
+- `RUN_WORKER=true`.
+- `RISK_ENGINE_PATH=/usr/local/bin/risk-engine`.
+
+Open the service URL. The first-run screen requests the bootstrap token; retrieve it from the Render service's environment settings and enter it directly in the HTTPS dashboard. Do not send it in chat or commit it to Git.
+
+The worker runs in the same single Uvicorn process as the API to avoid duplicate workers on a single free instance. The PostgreSQL database, not the web container filesystem, stores operator configuration and application state.
+
+## Keep the free web service warm during Paper testing
+
+Render free web instances spin down after inactivity and have a monthly shared instance-hour allowance. A free PostgreSQL database is temporary (30-day lifecycle). For a test period of a few weeks, configure a free UptimeRobot HTTP monitor every five minutes against:
+
+`https://<your-render-service>.onrender.com/healthz`
+
+Use `/healthz` for the keep-warm ping. Use `/readyz` as a separate readiness check; it intentionally reports not-ready if the Rust executable is missing. A periodic monitor reduces idle spin-down but does not guarantee uptime, prevent deploy/restart events or extend the database's 30-day lifecycle. Track Render usage because active free services in the same workspace share the free instance-hour allowance.
+
+## Operator workflow
+
+1. Complete first-run admin setup over HTTPS.
+2. Enter the Base RPC URL through the Secure Vault form.
+3. Set the Base pool and token addresses and confirm the pool is a V3-compatible USDC pair.
+4. Save risk and strategy settings; keep Live disabled.
+5. Start the Paper worker and confirm health/heartbeats.
+6. Run backtests on stored closed candles; inspect fees, slippage, gas, drawdown and rejected orders.
+7. Run Paper continuously, review events, restart recovery, missing-data behavior and the 30-day evaluation criteria.
+8. Do not use Live until a separate execution/security review and explicit human approval.
+
+See [docs/OPERATIONS.md](docs/OPERATIONS.md), [docs/SECURITY.md](docs/SECURITY.md), [docs/BACKTESTING.md](docs/BACKTESTING.md), and [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
