@@ -192,3 +192,44 @@ def test_stale_pre_sign_claim_can_be_reconciled_as_aborted(tmp_path) -> None:
     }
     assert store.live_execution(operation_id)["state"] == "aborted"
     store.close()
+
+
+
+def test_live_worker_reuses_valid_pending_quote_until_operator_approves(tmp_path, monkeypatch) -> None:
+    from core.runtime_store import RuntimeStore
+    from core.contracts.v1 import RiskCheckResponseV2
+
+    now = time.time_ns() // 1_000_000
+    store = RuntimeStore(f"sqlite:///{tmp_path / 'worker-pending.sqlite3'}")
+    pending = {
+        "quote_id": "worker-quote-stable",
+        "owner": "worker",
+        "side": "buy",
+        "signal_id": "candle-signal-1",
+        "expires_at_ms": now + 30_000,
+        "allowance_sufficient": False,
+        "risk_response": {"approved": True},
+        "quote": {"amount_in": "10"},
+    }
+    store.put_setting("pending_live_quote:worker", pending, now)
+    service = LiveTradeService(store, _FakeVault(), RuntimeSettings(
+        trading_mode="live",
+        automation_enabled=True,
+    ))
+    monkeypatch.setenv("LIVE_TRADING_FEATURE_ENABLED", "true")
+
+    async def unexpected_create_quote(**kwargs):
+        raise AssertionError("a valid pending approval quote must be reused")
+
+    monkeypatch.setattr(service, "create_quote", unexpected_create_quote)
+
+    result = asyncio.run(service.execute_automatic(
+        signal_id="candle-signal-1", side="buy"
+    ))
+    assert result == {
+        "status": "allowance_required",
+        "retryable": True,
+        "quote_id": "worker-quote-stable",
+    }
+    assert store.get_setting("pending_live_quote:worker")["quote_id"] == "worker-quote-stable"
+    store.close()

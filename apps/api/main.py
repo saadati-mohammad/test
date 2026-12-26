@@ -75,6 +75,14 @@ class BacktestRequest(BaseModel):
     pool_liquidity_quote_assumption: Decimal | None = Field(default=None, gt=0, max_digits=30)
 
 
+class WalkForwardRequest(BaseModel):
+    limit: int = Field(default=1000, ge=100, le=10000)
+    training_bars: int = Field(default=300, ge=40, le=9000)
+    test_bars: int = Field(default=100, ge=20, le=2000)
+    folds: int = Field(default=3, ge=1, le=20)
+    pool_liquidity_quote_assumption: Decimal | None = Field(default=None, gt=0, max_digits=30)
+
+
 class LiveQuoteRequest(BaseModel):
     side: Literal["buy", "sell"]
     amount: Decimal = Field(gt=0, max_digits=30)
@@ -819,6 +827,52 @@ def create_app(
         except Exception as exc:
             LOGGER.exception("live transaction execution failed")
             raise HTTPException(status_code=503, detail="Live execution service is unavailable.") from exc
+
+    @app.post("/api/backtests/walk-forward")
+    async def run_walk_forward_backtest(
+        payload: WalkForwardRequest, request: Request
+    ) -> dict[str, Any]:
+        authenticate_mutation(request)
+        current_store = get_store(request)
+        settings = _safe_settings(current_store)
+        if not settings.pool_address:
+            raise HTTPException(status_code=409, detail="ابتدا Pool را تنظیم کنید.")
+        candles = current_store.load_closed_candles(
+            chain_id=8453,
+            pool_address=settings.pool_address,
+            timeframe="minute",
+            aggregate=1,
+            as_of_ms=_now_ms(),
+            limit=payload.limit,
+        )
+        from core.backtesting.engine import BacktestEngine
+        from core.backtesting.walk_forward import run_walk_forward
+
+        try:
+            report = run_walk_forward(
+                BacktestEngine.from_runtime_settings(
+                    settings,
+                    pool_liquidity_quote_assumption=payload.pool_liquidity_quote_assumption,
+                ),
+                candles,
+                training_bars=payload.training_bars,
+                test_bars=payload.test_bars,
+                folds=payload.folds,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        _event(
+            current_store,
+            "walk_forward_backtest_completed",
+            {
+                "folds": payload.folds,
+                "total_bars": report.total_bars,
+                "total_fills": report.total_fills,
+                "mean_fold_return_fraction": report.mean_fold_return_fraction,
+                "worst_fold_drawdown_fraction": report.worst_fold_drawdown_fraction,
+            },
+        )
+        return report.to_dict()
 
     @app.get("/api/events")
     async def get_events(

@@ -115,12 +115,62 @@ def test_backtest_applies_sell_signal_and_tracks_realized_pnl() -> None:
     assert report.metrics.calmar_ratio is not None
 
 
+def test_backtest_oos_window_uses_training_only_for_indicator_warmup() -> None:
+    candles = history(120)
+    engine = _scenario_engine()
+    full = engine.run(candles)
+    oos = engine.run(candles, evaluation_start_index=60)
+    assert oos.start_at_ms == candles[60].bucket_start_ms
+    assert oos.bars_used == 60
+    assert all(fill.signal_at_ms >= candles[59].bucket_start_ms for fill in oos.fills)
+    assert oos.metrics.initial_equity_quote == full.metrics.initial_equity_quote
+
+
+def test_backtest_oos_window_requires_complete_indicator_warmup() -> None:
+    with pytest.raises(BacktestInputError, match="warm-up"):
+        BacktestEngine().run(history(), evaluation_start_index=10)
+
+
 def test_backtest_without_historical_depth_fails_closed() -> None:
     report = BacktestEngine().run(history())
     assert report.fills == ()
     assert report.rejections
     assert any("liquidity" in rejection.reason for rejection in report.rejections)
     assert any("fail closed" in item for item in report.assumptions)
+
+
+def test_walk_forward_uses_expanding_training_and_sequential_test_windows() -> None:
+    from core.backtesting.walk_forward import run_walk_forward
+
+    candles = history(240)
+    report = run_walk_forward(
+        _scenario_engine(),
+        candles,
+        training_bars=60,
+        test_bars=40,
+        folds=3,
+    )
+    assert [fold.fold_index for fold in report.folds] == [1, 2, 3]
+    assert [fold.training_bars for fold in report.folds] == [60, 100, 140]
+    assert [fold.test_bars for fold in report.folds] == [40, 40, 40]
+    assert report.total_fills == sum(len(fold.report.fills) for fold in report.folds)
+    assert all(
+        fold.report.start_at_ms == candles[60 + index * 40].bucket_start_ms
+        for index, fold in enumerate(report.folds)
+    )
+
+
+def test_walk_forward_rejects_insufficient_history() -> None:
+    from core.backtesting.walk_forward import run_walk_forward
+
+    with pytest.raises(BacktestInputError, match="requires"):
+        run_walk_forward(
+            _scenario_engine(),
+            history(100),
+            training_bars=60,
+            test_bars=30,
+            folds=2,
+        )
 
 
 def test_backtest_rejects_empty_insufficient_or_gapped_history() -> None:

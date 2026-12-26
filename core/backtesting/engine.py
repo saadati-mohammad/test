@@ -196,6 +196,7 @@ class _Portfolio:
     peak_equity: Decimal
     day_bucket: int
     day_start_equity: Decimal
+    min_daily_equity: Decimal
     max_drawdown: Decimal
 
 
@@ -300,7 +301,12 @@ class BacktestEngine:
                 raise BacktestInputError("volume_quote must be non-negative")
         return history
 
-    def run(self, candles: list[OhlcvCandle] | tuple[OhlcvCandle, ...]) -> BacktestReport:
+    def run(
+        self,
+        candles: list[OhlcvCandle] | tuple[OhlcvCandle, ...],
+        *,
+        evaluation_start_index: int = 0,
+    ) -> BacktestReport:
         history = self._validate_history(candles)
         required = max(
             self.feature_config.slow_window,
@@ -311,9 +317,21 @@ class BacktestEngine:
         )
         if len(history) <= required:
             raise BacktestInputError(f"need more than {required} closed candles")
+        if (
+            type(evaluation_start_index) is not int
+            or evaluation_start_index < 0
+            or evaluation_start_index >= len(history)
+        ):
+            raise BacktestInputError("evaluation_start_index is outside the supplied history")
+        if evaluation_start_index and evaluation_start_index < required:
+            raise BacktestInputError(
+                f"out-of-sample evaluation requires at least {required} warm-up candles"
+            )
+        if len(history) - evaluation_start_index < 2:
+            raise BacktestInputError("out-of-sample window requires at least two candles")
 
         cfg = self.config
-        first = history[0]
+        first = history[evaluation_start_index]
         initial = cfg.initial_cash_quote
         portfolio = _Portfolio(
             cash=initial,
@@ -323,8 +341,9 @@ class BacktestEngine:
             total_fees=ZERO,
             total_gas=ZERO,
             peak_equity=initial,
-            day_bucket=history[0].bucket_start_ms // DAY_MS,
+            day_bucket=first.bucket_start_ms // DAY_MS,
             day_start_equity=initial,
+            min_daily_equity=initial,
             max_drawdown=ZERO,
         )
         fills: list[BacktestFill] = []
@@ -340,18 +359,37 @@ class BacktestEngine:
             if day != portfolio.day_bucket:
                 portfolio.day_bucket = day
                 portfolio.day_start_equity = self._equity(portfolio, bar_open)
+                portfolio.min_daily_equity = portfolio.day_start_equity
 
-            if pending is not None:
+            if pending is not None and index >= evaluation_start_index:
                 self._execute_pending(
                     pending, candle, bar_open, portfolio, fills, rejected
                 )
                 pending = None
+
+            if index < evaluation_start_index:
+                if index < len(history) - 1 and index >= required - 1:
+                    close_at = candle.bucket_start_ms + candle.interval_seconds * 1000
+                    start = max(0, index - required + 1)
+                    features = compute_ohlcv_features(
+                        history[start:index + 1],
+                        as_of_ms=close_at,
+                        config=self.feature_config,
+                    )
+                    pending = evaluate_momentum_signal(
+                        features,
+                        candle,
+                        parameters=self.strategy_parameters,
+                        has_position=False,
+                    )
+                continue
 
             # Conservative OHLC path assumption: the bar high occurs before its low.
             # OHLC candles do not reveal the true order of intrabar extrema.
             intrabar_peak_equity = self._equity(portfolio, bar_high)
             portfolio.peak_equity = max(portfolio.peak_equity, intrabar_peak_equity)
             adverse_equity = self._equity(portfolio, bar_low)
+            portfolio.min_daily_equity = min(portfolio.min_daily_equity, adverse_equity)
             drawdown = (
                 max(ZERO, (portfolio.peak_equity - adverse_equity) / portfolio.peak_equity)
                 if portfolio.peak_equity > ZERO else ZERO
@@ -463,7 +501,7 @@ class BacktestEngine:
             initial_equity_quote=_money(initial),
             final_equity_quote=_money(final_equity),
             total_return_fraction=_safe_fraction(final_equity - initial, initial),
-            buy_and_hold_return_fraction=self._buy_and_hold_return(history[0], history[-1]),
+            buy_and_hold_return_fraction=self._buy_and_hold_return(first, history[-1]),
             max_drawdown_fraction=float(portfolio.max_drawdown),
             sharpe_ratio=sharpe,
             annualized_volatility=annualized_volatility,
@@ -508,9 +546,9 @@ class BacktestEngine:
             quote_token_address=first.quote_token_address,
             timeframe=first.timeframe,
             aggregate=first.aggregate,
-            start_at_ms=history[0].bucket_start_ms,
+            start_at_ms=first.bucket_start_ms,
             end_at_ms=history[-1].bucket_start_ms + history[-1].interval_seconds * 1000,
-            bars_used=len(history),
+            bars_used=len(history) - evaluation_start_index,
             strategy_id="baseline-momentum",
             strategy_version="1.0.0",
             parameters_hash=parameter_hash,
@@ -598,11 +636,15 @@ class BacktestEngine:
             ))
             return
 
-        day_loss = max(ZERO, portfolio.day_start_equity - equity)
-        drawdown = (
+        day_loss = max(
+            ZERO,
+            portfolio.day_start_equity - min(portfolio.min_daily_equity, equity),
+        )
+        current_drawdown = (
             max(ZERO, (portfolio.peak_equity - equity) / portfolio.peak_equity)
             if portfolio.peak_equity > ZERO else ZERO
         )
+        drawdown = max(portfolio.max_drawdown, current_drawdown)
         request = RiskEngineIntentV2(
             notional=float(notional),
             current_asset_exposure=float(current_asset),
