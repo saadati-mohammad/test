@@ -258,3 +258,28 @@ def test_backtest_reports_selected_research_strategy_version() -> None:
     assert report.strategy_id == "range-mean-reversion"
     assert report.strategy_version == "0.1.0-research"
     assert report.config["strategy_id"] == "range-mean-reversion"
+
+def test_walk_forward_policy_names_selected_strategy_and_version() -> None:
+    from core.backtesting.walk_forward import run_walk_forward
+
+    settings = RuntimeSettings().model_copy(
+        update={"strategy_id": "range-mean-reversion"}
+    )
+    engine = BacktestEngine.from_runtime_settings(
+        settings,
+        pool_liquidity_quote_assumption=Decimal("1000000"),
+    )
+    report = run_walk_forward(
+        engine,
+        history(240),
+        training_bars=60,
+        test_bars=40,
+        folds=3,
+    )
+
+    assert "range-mean-reversion" in report.parameter_policy
+    assert "0.1.0-research" in report.parameter_policy
+    assert "no fitting or selection" in report.parameter_policy
+    assert all(
+        fold.report.strategy_id == "range-mean-reversion" for fold in report.folds
+    )
