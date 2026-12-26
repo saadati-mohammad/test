@@ -74,9 +74,10 @@ def test_backtest_is_deterministic_and_fills_next_open() -> None:
     assert Decimal(fill.fee_quote) > 0
     assert Decimal(fill.gas_quote) > 0
     assert first.metrics.annualized_volatility is not None
-    assert first.metrics.total_turnover_quote == str(
-        sum((Decimal(item.notional_quote) for item in first.fills), Decimal("0")).quantize(Decimal("0.00000001"))
-    )
+    expected_turnover = sum(
+        (Decimal(item.notional_quote) for item in first.fills), Decimal("0")
+    ).quantize(Decimal("0.00000001"))
+    assert first.metrics.total_turnover_quote == str(expected_turnover)
     assert 0 <= first.metrics.average_exposure_fraction <= 1
     assert 0 <= first.metrics.time_in_market_fraction <= 1
     assert (
