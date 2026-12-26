@@ -74,6 +74,11 @@ class LiveTradeService:
             raise LiveTradeServiceError("Wallet and RPC secrets must be configured")
         if not self.settings.router_address or not self.settings.quoter_address:
             raise LiveTradeServiceError("Router and Quoter addresses are not configured")
+        if self.settings.live_max_fee_per_gas_gwei <= 0:
+            raise LiveTradeServiceError("Owner must configure a positive maximum Live gas fee in Gwei")
+        max_fee_per_gas_wei = int(
+            self.settings.live_max_fee_per_gas_gwei * Decimal("1000000000")
+        )
         rpc_url = self.vault.decrypt(encrypted_rpc)
         private_key = self.vault.decrypt(encrypted_key)
         return UniswapV3BaseExecutor(
@@ -83,6 +88,7 @@ class LiveTradeService:
             quoter_address=self.settings.quoter_address,
             fee_tier=self.settings.uniswap_fee_tier,
             slippage_bps=int(self.settings.max_slippage_bps),
+            max_fee_per_gas_wei=max_fee_per_gas_wei,
             timeout_seconds=12.0,
         )
 

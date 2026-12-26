@@ -68,7 +68,7 @@ function renderDashboard(data,secretStatus){
  $("#riskPauseState").classList.toggle("paused",!!sys.risk_paused);$("#riskPauseState").innerHTML=sys.risk_paused?'<i class="secure-dot" style="background:var(--red)"></i> مکث ریسک فعال است':'<i class="secure-dot"></i> مکث ریسک فعال نیست';
  renderVaultStatus(secretStatus||sys.secret_status||{});
  $("#liveGateState").textContent=sys.live_feature_enabled?"ON":"OFF";$("#liveWalletState").textContent=(secretStatus||sys.secret_status||{}).wallet_private_key?"YES":"NO";
- const vault=secretStatus||sys.secret_status||{},ready=!!sys.live_feature_enabled&&!!sys.risk_engine&&!!s.base_token_address&&!!vault.wallet_private_key&&!!vault.base_rpc_url&&!!s.router_address&&!!s.quoter_address&&!!s.pool_address;
+ const vault=secretStatus||sys.secret_status||{},ready=!!sys.live_feature_enabled&&!!sys.risk_engine&&Number(s.live_max_fee_per_gas_gwei)>0&&!!s.base_token_address&&!!vault.wallet_private_key&&!!vault.base_rpc_url&&!!s.router_address&&!!s.quoter_address&&!!s.pool_address;
  const liveExpiry=Number(sys.live_arm_expires_at_ms||0),armValid=!!sys.live_armed&&liveExpiry>Date.now();
  $("#liveModeBtn").disabled=!ready||(s.trading_mode==="live"&&armValid)||!!s.automation_enabled;
  $("#liveModeBtn").textContent=s.trading_mode==="live"?"تمدید مجوز Live (۱۵ دقیقه)":"فعال‌سازی Live";
@@ -105,7 +105,7 @@ async function handleAuth(event){
  catch(e){$("#authError").textContent=e.message}
 }
 function decimalFields(data,form){
- const decimals=["paper_initial_balance","paper_fee_bps","paper_slippage_bps","paper_gas_per_side","max_order_fraction","max_order_notional","max_asset_exposure","max_total_exposure","max_daily_loss","max_drawdown_fraction","min_pool_liquidity","max_slippage_bps","min_volume_ratio","max_atr_pct","max_realized_volatility","momentum_entry_threshold","momentum_exit_threshold"];
+ const decimals=["paper_initial_balance","paper_fee_bps","paper_slippage_bps","paper_gas_per_side","max_order_fraction","max_order_notional","max_asset_exposure","max_total_exposure","max_daily_loss","max_drawdown_fraction","min_pool_liquidity","max_slippage_bps","live_max_fee_per_gas_gwei","min_volume_ratio","max_atr_pct","max_realized_volatility","momentum_entry_threshold","momentum_exit_threshold"];
  const integers=["uniswap_fee_tier","max_market_data_age_ms","max_latest_candle_age_ms","market_poll_interval_seconds","feature_fast_window","feature_slow_window","feature_momentum_window","feature_atr_window","feature_volatility_window","feature_volume_window"];
  decimals.forEach(function(k){if(data[k]!==undefined)data[k]=String(data[k])});integers.forEach(function(k){if(data[k]!==undefined)data[k]=Number(data[k])});
  data.chain_id=8453;data.trading_mode=dashboardData.settings.trading_mode;data.automation_enabled=dashboardData.settings.automation_enabled;data.quote_currency="USDC";return data;

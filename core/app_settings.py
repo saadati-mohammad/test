@@ -36,6 +36,7 @@ class RuntimeSettings(BaseModel):
     max_drawdown_fraction: Decimal = Field(default=Decimal("0.05"), gt=0, le=1, max_digits=10)
     min_pool_liquidity: Decimal = Field(default=Decimal("250000"), ge=0, max_digits=28)
     max_slippage_bps: Decimal = Field(default=Decimal("75"), ge=0, lt=10000, max_digits=10)
+    live_max_fee_per_gas_gwei: Decimal = Field(default=Decimal("0"), ge=0, le=100, max_digits=12, decimal_places=9)
     max_market_data_age_ms: int = Field(default=120000, ge=1000, le=600000)
     max_latest_candle_age_ms: int = Field(default=180000, ge=60000, le=900000)
     market_poll_interval_seconds: int = Field(default=60, ge=30, le=300)

@@ -473,6 +473,11 @@ def create_app(
                 raise HTTPException(status_code=409, detail="ابتدا Pool و توکن‌ها را تنظیم کنید.")
             if not settings.router_address or not settings.quoter_address:
                 raise HTTPException(status_code=409, detail="Router و Quoter باید پیکربندی شوند.")
+            if settings.live_max_fee_per_gas_gwei <= 0:
+                raise HTTPException(
+                    status_code=409,
+                    detail="حداکثر هزینه Gas را بر حسب Gwei تنظیم کنید؛ مقدار صفر Live را قفل می‌کند.",
+                )
             risk_path = Path(os.getenv("RISK_ENGINE_PATH", "./target/release/risk-engine"))
             if not risk_path.is_file() or not os.access(risk_path, os.X_OK):
                 raise HTTPException(status_code=503, detail="موتور ریسک Rust در دسترس نیست.")
@@ -493,6 +498,22 @@ def create_app(
                 "live_arm_expires_at_ms", armed_at + LIVE_ARM_WINDOW_MS, armed_at
             )
             settings = settings.model_copy(update={"trading_mode": "live"})
+            try:
+                from core.execution.live_service import LiveTradeService
+
+                executor = await asyncio.to_thread(
+                    LiveTradeService(
+                        current_store, request.app.state.vault, settings
+                    )._load_executor
+                )
+                await asyncio.to_thread(executor.close)
+            except Exception as exc:
+                current_store.put_setting("live_armed", False, armed_at)
+                current_store.put_setting("live_arm_expires_at_ms", 0, armed_at)
+                raise HTTPException(
+                    status_code=503,
+                    detail="اتصال Base یا قراردادهای Router/Quoter قابل اعتبارسنجی نیست.",
+                ) from exc
             _event(current_store, "live_mode_armed", {"operator": request.state.operator}, "critical")
         else:
             disarmed_at = _now_ms()

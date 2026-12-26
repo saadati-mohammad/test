@@ -188,6 +188,7 @@ class UniswapV3BaseExecutor:
         deadline_seconds: int = 90,
         max_quote_block_age: int = 2,
         min_native_balance_wei: int = 100_000_000_000_000,
+        max_fee_per_gas_wei: int = 0,
         web3_instance: Any | None = None,
     ) -> None:
         if os.getenv("LIVE_TRADING_FEATURE_ENABLED", "false").lower() != "true":
@@ -202,6 +203,8 @@ class UniswapV3BaseExecutor:
             raise ValueError("slippage must be between 0 and 500 bps")
         if timeout_seconds <= 0 or not 15 <= deadline_seconds <= 300:
             raise ValueError("invalid RPC timeout or transaction deadline")
+        if type(max_fee_per_gas_wei) is not int or max_fee_per_gas_wei <= 0:
+            raise ValueError("a positive owner-configured gas fee cap is required")
 
         self.web3 = web3_instance or Web3(
             HTTPProvider(rpc_url, request_kwargs={"timeout": timeout_seconds})
@@ -210,6 +213,10 @@ class UniswapV3BaseExecutor:
             raise LiveExecutionError("Base RPC connection failed")
         if int(self.web3.eth.chain_id) != BASE_CHAIN_ID:
             raise LiveExecutionError("wallet RPC is not connected to Base mainnet")
+        if not bytes(self.web3.eth.get_code(checksum_address(router_address))):
+            raise LiveExecutionError("configured Router address has no contract code")
+        if not bytes(self.web3.eth.get_code(checksum_address(quoter_address))):
+            raise LiveExecutionError("configured Quoter address has no contract code")
 
         try:
             self.account = self.web3.eth.account.from_key(private_key)
@@ -223,6 +230,7 @@ class UniswapV3BaseExecutor:
         self.deadline_seconds = deadline_seconds
         self.max_quote_block_age = max_quote_block_age
         self.min_native_balance_wei = min_native_balance_wei
+        self.max_fee_per_gas_wei = max_fee_per_gas_wei
         eth_api = cast(Any, self.web3.eth)
         self.router = eth_api.contract(
             address=self.router_address, abi=SWAP_ROUTER_ABI
@@ -312,19 +320,30 @@ class UniswapV3BaseExecutor:
         )
 
     def _transaction_fees(self) -> dict[str, int]:
+        cap = self.max_fee_per_gas_wei
+        if cap <= 0:
+            raise LiveExecutionError("owner-configured maximum gas fee is missing")
         block = self.web3.eth.get_block("latest")
         base_fee = block.get("baseFeePerGas")
         if base_fee is not None:
+            base = int(base_fee)
+            if base >= cap:
+                raise LiveExecutionError("Base fee is at or above the configured Live gas cap")
             try:
                 priority = int(self.web3.eth.max_priority_fee)
             except Exception:
                 priority = 100_000_000
-            priority = max(priority, 1)
+            priority = min(max(priority, 1), cap - base)
+            if priority <= 0:
+                raise LiveExecutionError("configured gas cap leaves no priority fee")
             return {
                 "maxPriorityFeePerGas": priority,
-                "maxFeePerGas": int(base_fee) * 2 + priority,
+                "maxFeePerGas": min(base * 2 + priority, cap),
             }
-        return {"gasPrice": int(self.web3.eth.gas_price)}
+        gas_price = int(self.web3.eth.gas_price)
+        if gas_price > cap:
+            raise LiveExecutionError("network gas price exceeds the configured Live gas cap")
+        return {"gasPrice": gas_price}
 
     def _send_transaction(
         self,
@@ -341,6 +360,10 @@ class UniswapV3BaseExecutor:
                 function.estimate_gas({"from": self.account.address})
             )
             gas_limit = max(estimated + estimated // 4, estimated + 25_000)
+            if gas_limit > 1_000_000:
+                raise LiveExecutionError("estimated transaction exceeds the hard gas-unit ceiling")
+        except LiveExecutionError:
+            raise
         except Exception as exc:
             raise LiveExecutionError("transaction gas estimation failed") from exc
         max_fee = fees.get("maxFeePerGas", fees.get("gasPrice", 0))
