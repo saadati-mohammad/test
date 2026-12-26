@@ -312,6 +312,8 @@ class BacktestEngine:
         pending: Signal | None = None
         for index, candle in enumerate(history):
             bar_open = _decimal(candle.open_quote_per_base, "open")
+            bar_high = _decimal(candle.high_quote_per_base, "high")
+            bar_low = _decimal(candle.low_quote_per_base, "low")
             bar_close = _decimal(candle.close_quote_per_base, "close")
             day = candle.bucket_start_ms // DAY_MS
             if day != portfolio.day_bucket:
@@ -324,13 +326,17 @@ class BacktestEngine:
                 )
                 pending = None
 
-            close_equity = self._equity(portfolio, bar_close)
-            portfolio.peak_equity = max(portfolio.peak_equity, close_equity)
+            # Conservative OHLC path assumption: the bar high occurs before its low.
+            # OHLC candles do not reveal the true order of intrabar extrema.
+            intrabar_peak_equity = self._equity(portfolio, bar_high)
+            portfolio.peak_equity = max(portfolio.peak_equity, intrabar_peak_equity)
+            adverse_equity = self._equity(portfolio, bar_low)
             drawdown = (
-                max(ZERO, (portfolio.peak_equity - close_equity) / portfolio.peak_equity)
+                max(ZERO, (portfolio.peak_equity - adverse_equity) / portfolio.peak_equity)
                 if portfolio.peak_equity > ZERO else ZERO
             )
             portfolio.max_drawdown = max(portfolio.max_drawdown, drawdown)
+            close_equity = self._equity(portfolio, bar_close)
             position_value = portfolio.quantity * bar_close
             equity_curve.append(
                 BacktestEquityPoint(
@@ -430,6 +436,7 @@ class BacktestEngine:
             assumptions=(
                 "Signals are evaluated after a complete candle and fills occur at the next candle open.",
                 "Fee, adverse slippage, gas and pool liquidity are model assumptions, not historical execution facts.",
+                "Intrabar drawdown assumes the bar high occurs before its low; OHLC data cannot establish that ordering.",
                 "The Python V2 risk reference mirrors the Rust policy for research replay; live/paper worker authorization uses the Rust executable.",
                 "No historical MEV, exact reserve curve, transaction inclusion delay, reorg or failed transaction model is inferred.",
                 "An open position is marked to the final close and is not forcibly liquidated.",

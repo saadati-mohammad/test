@@ -36,6 +36,68 @@ def test_runtime_store_settings_secrets_events_and_sessions(tmp_path) -> None:
     store.close()
 
 
+def test_live_execution_claim_is_durable_and_retryable_only_after_abort(tmp_path) -> None:
+    store = RuntimeStore(f"sqlite:///{tmp_path / 'live-claims.sqlite3'}")
+    claim = {
+        "operation_id": "swap:quote-123456789",
+        "quote_id": "quote-123456789",
+        "owner": "operator",
+        "operation": "swap",
+        "created_at_ms": 1000,
+    }
+    assert store.claim_live_execution(**claim) is True
+    assert store.claim_live_execution(**claim) is False
+
+    tx_hash = "0x" + "a" * 64
+    store.update_live_execution(
+        operation_id=claim["operation_id"],
+        state="broadcast_pending",
+        transaction_hash=tx_hash,
+        updated_at_ms=1100,
+    )
+    pending = store.live_execution(claim["operation_id"])
+    assert pending is not None
+    assert pending["state"] == "broadcast_pending"
+    assert pending["transaction_hash"] == tx_hash
+    assert store.claim_live_execution(**claim) is False
+
+    store.update_live_execution(
+        operation_id=claim["operation_id"],
+        state="submitted",
+        transaction_hash=tx_hash,
+        updated_at_ms=1150,
+    )
+    store.update_live_execution(
+        operation_id=claim["operation_id"],
+        state="confirmed",
+        transaction_hash=tx_hash,
+        updated_at_ms=1200,
+    )
+    assert store.claim_live_execution(**claim) is False
+
+    store.close()
+
+
+def test_live_execution_claim_can_retry_after_pre_sign_abort(tmp_path) -> None:
+    store = RuntimeStore(f"sqlite:///{tmp_path / 'live-abort.sqlite3'}")
+    claim = {
+        "operation_id": "swap:quote-abcdef123456",
+        "quote_id": "quote-abcdef123456",
+        "owner": "operator",
+        "operation": "swap",
+        "created_at_ms": 1000,
+    }
+    assert store.claim_live_execution(**claim) is True
+    store.update_live_execution(
+        operation_id=claim["operation_id"],
+        state="aborted",
+        transaction_hash=None,
+        updated_at_ms=1100,
+    )
+    assert store.claim_live_execution(**claim) is True
+    store.close()
+
+
 def test_vault_encrypts_and_decrypts_without_returning_plaintext() -> None:
     vault = SecretVault("local-test-master-key-with-more-than-32-bytes")
     encrypted = vault.encrypt("https://rpc.example.invalid/?api-key=top-secret")

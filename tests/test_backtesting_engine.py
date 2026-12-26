@@ -71,6 +71,24 @@ def test_backtest_is_deterministic_and_fills_next_open() -> None:
     )
 
 
+def test_backtest_drawdown_includes_adverse_intrabar_wick() -> None:
+    candles = history()
+    baseline = BacktestEngine().run(candles)
+    assert baseline.fills
+    first_fill_index = (baseline.fills[0].executed_at_ms - START) // INTERVAL
+    candle = candles[first_fill_index]
+    wick_low = Decimal(candle.low_quote_per_base) * Decimal("0.01")
+    candles[first_fill_index] = candle.model_copy(
+        update={"low_quote_per_base": format(wick_low, "f")}
+    )
+
+    with_intrabar_wick = BacktestEngine().run(candles)
+    assert (
+        with_intrabar_wick.metrics.max_drawdown_fraction
+        > baseline.metrics.max_drawdown_fraction
+    )
+
+
 def test_backtest_applies_sell_signal_and_tracks_realized_pnl() -> None:
     report = BacktestEngine(
         config=BacktestConfig(
