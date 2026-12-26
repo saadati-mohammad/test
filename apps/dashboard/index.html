@@ -149,12 +149,9 @@
      </div></article>
      <article class="panel-card settings-section"><div class="panel-heading"><div><p class="eyebrow">PAPER EXECUTION</p><h3>فرض‌های Paper Trading</h3></div><b class="section-number">03</b></div><div class="field-grid">
       <label>استراتژی Paper
-       <select name="strategy_id">
-        <option value="baseline-momentum">Baseline Momentum · نسخه اصلی</option>
-        <option value="range-mean-reversion">Range Mean-Reversion · پژوهشی</option>
-       </select>
+       <input value="Baseline Momentum · نسخه اصلی" disabled>
       </label>
-      <p class="muted tiny wide-field">تغییر استراتژی فقط وقتی مجاز است که Automation متوقف و موقعیت Paper کاملاً بسته باشد؛ هر استراتژی با موجودی مشترک اجرا می‌شود.</p>
+      <p class="muted tiny wide-field">در نسخه فعلی، Paper فقط Baseline Momentum را اجرا می‌کند. استراتژی‌های پژوهشی تا عبور از ارزیابی مستقل صرفاً در Backtest و Walk-forward در دسترس‌اند.</p>
       <label>موجودی اولیه (USDC)<input name="paper_initial_balance" type="number" step="1" min="1"></label>
       <label>کارمزد (bps)<input name="paper_fee_bps" type="number" step="0.1" min="0"></label>
       <label>Slippage فرضی (bps)<input name="paper_slippage_bps" type="number" step="0.1" min="0"></label>

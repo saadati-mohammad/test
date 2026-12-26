@@ -83,8 +83,11 @@ class RuntimeSettings(BaseModel):
             raise ValueError("max_order_notional cannot exceed max_total_exposure")
         if self.max_asset_exposure > self.max_total_exposure:
             raise ValueError("max_asset_exposure cannot exceed max_total_exposure")
-        if self.trading_mode == "live" and self.strategy_id != "baseline-momentum":
-            raise ValueError("Live execution currently permits only baseline-momentum")
+        if self.strategy_id != "baseline-momentum":
+            raise ValueError(
+                "Runtime settings and Paper execution permit baseline-momentum only; "
+                "experimental strategies are available to historical research endpoints"
+            )
         if self.automation_enabled and (not self.pool_address or not self.base_token_address):
             raise ValueError("configure a pool and base-token address before enabling automation")
         return self

@@ -124,39 +124,3 @@ def test_range_mean_reversion_parameters_are_validated() -> None:
     with pytest.raises(ValueError):
         MeanReversionParameters(entry_rsi=80.0, exit_rsi=50.0)
 
-
-
-def test_strategy_switch_policy_requires_stopped_automation_and_flat_position() -> None:
-    from decimal import Decimal
-
-    from core.strategies.policy import StrategySwitchError, validate_strategy_switch
-
-    current = RuntimeSettings(
-        strategy_id="baseline-momentum",
-        automation_enabled=False,
-    )
-    requested = current.model_copy(update={"strategy_id": "range-mean-reversion"})
-
-    validate_strategy_switch(
-        current=current,
-        requested=requested,
-        current_position_quantity=Decimal("0"),
-    )
-    with pytest.raises(StrategySwitchError, match="stop Automation"):
-        validate_strategy_switch(
-            current=current.model_copy(update={"automation_enabled": True}),
-            requested=requested,
-            current_position_quantity=Decimal("0"),
-        )
-    with pytest.raises(StrategySwitchError, match="close the Paper position"):
-        validate_strategy_switch(
-            current=current,
-            requested=requested,
-            current_position_quantity=Decimal("0.001"),
-        )
-    validate_strategy_switch(
-        current=current,
-        requested=current,
-        current_position_quantity=Decimal("0.001"),
-    )
-

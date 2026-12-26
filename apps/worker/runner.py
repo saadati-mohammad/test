@@ -30,7 +30,6 @@ from core.paper.ledger import PaperLedger
 from core.risk_engine_client import RustRiskEngineClient
 from core.runtime_store import RuntimeStore
 from core.security import SecretVault
-from core.strategies.mean_reversion import MeanReversionParameters
 from core.strategies.momentum import MomentumParameters
 from core.strategies.registry import evaluate_strategy_signal
 
@@ -282,19 +281,17 @@ async def _process_new_candle(
         daily_loss, drawdown = _risk_state(store, equity=equity, now_ms=now)
         has_position = state.position_quantity > 0
 
-    strategy_parameters: MomentumParameters | MeanReversionParameters
-    if settings.strategy_id == "baseline-momentum":
-        strategy_parameters = MomentumParameters(
-            momentum_entry_threshold=float(settings.momentum_entry_threshold),
-            momentum_exit_threshold=float(settings.momentum_exit_threshold),
-            minimum_volume_ratio=float(settings.min_volume_ratio),
-            maximum_atr_pct=float(settings.max_atr_pct),
-            maximum_realized_volatility=float(settings.max_realized_volatility),
-        )
-    else:
-        strategy_parameters = MeanReversionParameters()
+    if settings.strategy_id != "baseline-momentum":
+        raise RuntimeError("Paper Worker only permits the baseline-momentum strategy")
+    strategy_parameters = MomentumParameters(
+        momentum_entry_threshold=float(settings.momentum_entry_threshold),
+        momentum_exit_threshold=float(settings.momentum_exit_threshold),
+        minimum_volume_ratio=float(settings.min_volume_ratio),
+        maximum_atr_pct=float(settings.max_atr_pct),
+        maximum_realized_volatility=float(settings.max_realized_volatility),
+    )
     signal = evaluate_strategy_signal(
-        settings.strategy_id,
+        "baseline-momentum",
         features,
         latest,
         parameters=strategy_parameters,

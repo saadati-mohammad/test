@@ -75,8 +75,6 @@ function renderDashboard(data,secretStatus){
  const score=[dbOk,!!sys.risk_engine,feedOk,workerOk].filter(Boolean).length;$("#healthScore").textContent=score+"/4";$("#sidebarHealth").textContent=score===4?"تمام اجزا سالم‌اند":score+" از ۴ جزء سالم";
  $("#riskPauseState").classList.toggle("paused",!!sys.risk_paused);$("#riskPauseState").innerHTML=sys.risk_paused?'<i class="secure-dot" style="background:var(--red)"></i> مکث ریسک فعال است':'<i class="secure-dot"></i> مکث ریسک فعال نیست';
  renderVaultStatus(secretStatus||sys.secret_status||{});
- const strategyField=$("#settingsForm").elements.namedItem("strategy_id");
- if(strategyField)strategyField.disabled=s.trading_mode==="live";
  $("#liveGateState").textContent=sys.live_feature_enabled?"ON":"OFF";$("#liveWalletState").textContent=(secretStatus||sys.secret_status||{}).wallet_private_key?"YES":"NO";
  const monitor=sys.live_risk_monitor||{},monitorStatus=monitor.last_status||{};
  const monitorVisible=s.trading_mode==="live"||!!monitor.last_status;

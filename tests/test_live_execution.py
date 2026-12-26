@@ -561,12 +561,13 @@ def test_base_rpc_reconciliation_requires_finalized_head_and_canonical_hash(
 
 
 
-def test_runtime_settings_reject_experimental_strategy_in_live_mode() -> None:
-    with pytest.raises(ValueError, match="only baseline-momentum"):
-        RuntimeSettings(
-            trading_mode="live",
-            strategy_id="range-mean-reversion",
-        )
+def test_runtime_settings_reject_experimental_strategy_in_all_runtime_modes() -> None:
+    for mode in ("paper", "live"):
+        with pytest.raises(ValueError, match="historical research endpoints"):
+            RuntimeSettings(
+                trading_mode=mode,
+                strategy_id="range-mean-reversion",
+            )
 
 
 def test_live_service_independently_rejects_research_strategy(monkeypatch) -> None:

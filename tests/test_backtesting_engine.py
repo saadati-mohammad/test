@@ -247,7 +247,9 @@ def test_out_of_sample_report_bounds_and_benchmark_start_at_test_window() -> Non
 
 
 def test_backtest_reports_selected_research_strategy_version() -> None:
-    settings = RuntimeSettings(strategy_id="range-mean-reversion")
+    settings = RuntimeSettings().model_copy(
+        update={"strategy_id": "range-mean-reversion"}
+    )
     engine = BacktestEngine.from_runtime_settings(
         settings,
         pool_liquidity_quote_assumption=Decimal("1000000"),

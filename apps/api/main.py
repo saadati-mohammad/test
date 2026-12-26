@@ -392,42 +392,6 @@ def create_app(
                 status_code=409,
                 detail="در حالت Live امکان تغییر تنظیمات بازار و ریسک وجود ندارد؛ ابتدا به Paper بازگردید.",
             )
-        if payload.strategy_id != existing.strategy_id:
-            from core.strategies.policy import StrategySwitchError, validate_strategy_switch
-
-            position_quantity = Decimal("0")
-            if current_store.paper_account("default") is not None:
-                from core.paper.ledger import LedgerError, PaperLedger
-
-                try:
-                    position_quantity = PaperLedger(current_store).replay(
-                        "default"
-                    ).position_quantity
-                except LedgerError as exc:
-                    LOGGER.exception("cannot validate Paper position before strategy switch")
-                    raise HTTPException(
-                        status_code=503,
-                        detail="دفتر Paper قابل اعتبارسنجی نیست؛ تغییر استراتژی قفل شد.",
-                    ) from exc
-            try:
-                validate_strategy_switch(
-                    current=existing,
-                    requested=payload,
-                    current_position_quantity=position_quantity,
-                )
-            except StrategySwitchError as exc:
-                raise HTTPException(status_code=409, detail=str(exc)) from exc
-            _event(
-                current_store,
-                "paper_strategy_changed",
-                {
-                    "previous_strategy_id": existing.strategy_id,
-                    "strategy_id": payload.strategy_id,
-                    "automation_enabled": False,
-                    "paper_position_quantity": str(position_quantity),
-                },
-                "warning",
-            )
         unresolved_live = current_store.live_executions(200, unresolved_only=True)
         critical_live_fields = (
             "pool_address", "base_token_address", "quote_token_address",
