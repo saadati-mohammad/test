@@ -58,7 +58,7 @@ cargo build --release -p risk-engine
 
 ## Render deployment
 
-The root `render.yaml` describes a free Docker web service and a free PostgreSQL database in Frankfurt. Deploys are configured to wait for connected Git checks to pass, and the readiness route checks both PostgreSQL and the Rust Risk Engine. Create/sync the Blueprint from the repository's `main` branch after its CI checks pass.
+The root `render.yaml` describes a Free Docker web service and Free PostgreSQL database in Frankfurt. Deploys wait for connected Git checks to pass, and the readiness route checks PostgreSQL and the Rust Risk Engine. Create/sync the Blueprint from `main` only after selecting the intended Render workspace and reviewing the plan. This is a temporary Paper test environment, not production hosting.
 
 Render environment configuration is generated or linked by the Blueprint:
 - `DATABASE_URL` from the attached PostgreSQL database.
@@ -72,13 +72,15 @@ Open the service URL. The first-run screen requests the bootstrap token; retriev
 
 The worker runs in the same single Uvicorn process as the API to avoid duplicate workers on a single free instance. The PostgreSQL database, not the web container filesystem, stores operator configuration and application state.
 
-## Keep the free web service warm during Paper testing
+## Free-tier operating limits
 
-Render free web instances spin down after inactivity and have a monthly shared instance-hour allowance. A free PostgreSQL database is temporary (30-day lifecycle). For a test period of a few weeks, configure a free UptimeRobot HTTP monitor every five minutes against:
+Render Free web services sleep after 15 minutes without inbound requests; waking can take about one minute. Each workspace receives 750 Free instance hours per calendar month. A five-minute keep-warm monitor could consume about 720 hours in a 30-day month (744 in a 31-day month), leaving very little room for other Free services. Do not enable a keep-warm monitor by default.
 
-`https://<your-render-service>.onrender.com/healthz`
+Free Render Postgres is limited to 1 GB, expires 30 days after creation, has no managed backups, and is deleted after a further 14-day grace period if not upgraded. Export data before expiry. This means the Free Blueprint is suitable for a temporary demo/test only; it is not a durable 30-day-plus Paper evaluation database or a 24/7 production setup.
 
-Use `/healthz` for the keep-warm ping. Use `/readyz` as a separate readiness check; it intentionally reports not-ready if the Rust executable is missing. A periodic monitor reduces idle spin-down but does not guarantee uptime, prevent deploy/restart events or extend the database's 30-day lifecycle. Track Render usage because active free services in the same workspace share the free instance-hour allowance.
+Use `/healthz` to check API/database liveness and `/readyz` for deploy readiness (database + Rust executable). Monitor worker heartbeat and market-data age separately; neither endpoint proves fresh market data is flowing.
+
+A persistent database or paid always-on compute plan requires explicit owner approval.
 
 ## Operator workflow
 

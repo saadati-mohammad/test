@@ -98,3 +98,12 @@ This is the canonical implementation sequence. Phase completion is tracked separ
 ## Release candidate status — 2026-12-26
 
 Detailed current status and evidence are maintained in [PROJECT_STATUS.md](../PROJECT_STATUS.md). The current implementation includes the Base data pipeline, Momentum strategy, Rust Risk Engine V2, backtesting, append-only Paper ledger, operator API/UI, guarded Uniswap V3 execution adapter and Render deployment artifacts. Do not mark the remaining evaluation/operations gates DONE until the exact CI, deployment and runtime evidence exists.
+
+
+---
+
+## Release validation — 2026-12-26
+
+PR #11 has been merged to `main` after a full successful CI run. The verified main commit is `cb42788912f6d3dc69bf323b5623b53bc211c183`; run [51907254636](https://github.com/saadati-mohammad/test/actions/runs/51907254636) passed Python/Ruff/test-source line-length/Mypy/Pytest+Playwright, Rust and Docker. The Python suite reported 106 passed and one non-failing dependency deprecation warning. The dashboard was checked at 11 viewport widths.
+
+Phase 13 remains open until the Render Blueprint is approved, deployed and live integration/recovery gates pass. Phase 15 requires at least 30 days of hosted Paper observations. Phase 16 and 17 remain deferred behind Paper evidence. Phase 18 remains optional and blocked without separate owner approval. Phase 19 is not ready on the Render Free tier.
