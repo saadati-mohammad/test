@@ -36,3 +36,8 @@
 - قدم بعدی دقیق چیست.
 
 اگر کاری فقط پیشنهاد شده یا تست نشده است، نباید به‌عنوان کار انجام‌شده گزارش شود.
+
+
+## Production-ready branch handoff (2026-12-26)
+
+Use branch `production-ready` for the release candidate and merge only after Python/Playwright, Rust and Docker CI all pass. `main` is the deployment source. The Render Blueprint is in the repository root. Read `docs/PROJECT_STATUS.md`, `docs/OPERATIONS.md` and `docs/SECURITY.md` before making changes. Live remains disabled (`LIVE_TRADING_FEATURE_ENABLED=false)); do not change this without explicit owner approval.

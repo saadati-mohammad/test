@@ -91,3 +91,10 @@ This is the canonical implementation sequence. Phase completion is tracked separ
 - Every proposed order must pass the independent risk gate.
 - A risk-engine error, missing input, stale market data, or invalid configuration means no trade.
 - Never claim profitability or guaranteed returns.
+
+
+---
+
+## Release candidate status — 2026-12-26
+
+Detailed current status and evidence are maintained in [PROJECT_STATUS.md](../PROJECT_STATUS.md). The current implementation includes the Base data pipeline, Momentum strategy, Rust Risk Engine V2, backtesting, append-only Paper ledger, operator API/UI, guarded Uniswap V3 execution adapter and Render deployment artifacts. Do not mark the remaining evaluation/operations gates DONE until the exact CI, deployment and runtime evidence exists.

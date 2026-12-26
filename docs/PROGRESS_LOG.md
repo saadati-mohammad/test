@@ -24,3 +24,13 @@
 - Rust: cargo fmt، cargo clippy و cargo test موفق شدند.
 - وضعیت فاز ۲ از BLOCKED به IN_PROGRESS تغییر کرد؛ clean checkout محلی هنوز اجرا و تأیید نشده است، پس فاز DONE نیست.
 - قدم بعدی فقط تأیید clean checkout است. شروع فاز پیاده‌سازی بعدی منوط به دستور صریح مالک پروژه است.
+
+
+## 2026-12-26 — Production deployment candidate
+
+- Added PostgreSQL-backed runtime storage, admin bootstrap/session handling, CSRF, encrypted RPC/wallet vault, runtime settings and operator controls.
+- Added real FastAPI operator API, responsive Persian RTL dashboard, market/system status, events, settings, backtest and guarded Live quote/approval/swap UI.
+- Added restart-aware Base market/Paper worker and deterministic backtest configuration shared with the dashboard.
+- Added explicitly gated Uniswap V3 execution adapter with quote, exact allowance, persisted transaction intent/hash and fresh Rust risk authorization. Live remains disabled by default.
+- Added Docker multi-stage build, Render free Blueprint, UptimeRobot operational instructions and Playwright E2E across 11 viewport widths.
+- Release gates still pending: full branch CI, Render sync/deploy, live health/readiness verification, PostgreSQL persistence after restart and continuous Paper evaluation. No real-money transaction has been sent.
